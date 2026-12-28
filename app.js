@@ -96,6 +96,10 @@ const portraits =
   'odin thor loki freya frigg fenrir tyr heimdall baldr hel njord freyr bragi idunn sif skadi mimir ymir surtr jormungandr sleipnir sigurd brynhild gudrun gunnar'.split(
     ' ',
   );
+const portraits2 =
+  'sigmund volund volsung signy sinfjotli siggeir gjuki atli hogni regin hodr vidar vali hermod sigyn angrboda skirnir thjalfi aegir hymir hrungnir utgardloki brokk eitri andvari'.split(
+    ' ',
+  );
 const scenes =
   'asgard midgard vanaheim alfheim jotunheim svartalfheim niflheim muspelheim helheim yggdrasil mjolnir gungnir draupnir skidbladnir gram bifrost huginn fafnir gullinbursti goats brisingamen apples gjallarhorn mimirwell norns'.split(
     ' ',
@@ -120,14 +124,20 @@ function sigil(e) {
   );
 }
 function art(e) {
-  let i = portraits.indexOf(e.id),
-    scene = i < 0;
-  if (scene)
+  let sheet = 'faces',
+    i = portraits.indexOf(e.id);
+  if (i < 0) {
+    sheet = 'faces2';
+    i = portraits2.indexOf(e.id);
+  }
+  if (i < 0) {
+    sheet = 'atlas';
     i = scenes.indexOf({ tanngrisnir: 'goats', tanngnjostr: 'goats', muninn: 'huginn' }[e.id] || e.id);
+  }
   return i < 0
     ? sigil(e)
     : '<span aria-hidden="true" class="print" style="background-image:url(assets/' +
-        (scene ? 'atlas' : 'faces') +
+        sheet +
         '.webp);background-position:' +
         (i % 5) * 25 +
         '% ' +
