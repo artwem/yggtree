@@ -1,0 +1,7 @@
+*.epub
+*.fb2
+*.zip
+work/
+__pycache__/
+node_modules/
+.env*
