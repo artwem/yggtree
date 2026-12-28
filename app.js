@@ -100,10 +100,18 @@ const portraits2 =
   'sigmund volund volsung signy sinfjotli siggeir gjuki atli hogni regin hodr vidar vali hermod sigyn angrboda skirnir thjalfi aegir hymir hrungnir utgardloki brokk eitri andvari'.split(
     ' ',
   );
+const portraits3 =
+  'bor bestla vili ve hoenir jord magni modi thrud ullr urd verdandi skuld sol ran laufey kvasir gerd thrym thjazi hjalprek hjordis grani krimhild guttorm'.split(
+    ' ',
+  );
 const scenes =
   'asgard midgard vanaheim alfheim jotunheim svartalfheim niflheim muspelheim helheim yggdrasil mjolnir gungnir draupnir skidbladnir gram bifrost huginn fafnir gullinbursti goats brisingamen apples gjallarhorn mimirwell norns'.split(
     ' ',
   );
+const artwork = new Map();
+for (const [sheet, ids] of Object.entries({ faces: portraits, faces2: portraits2, faces3: portraits3, atlas: scenes })) {
+  ids.forEach((id, i) => artwork.set(id, { sheet, i }));
+}
 function sigil(e) {
   const seed = [...e.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
   const marks = Array.from(
@@ -124,25 +132,10 @@ function sigil(e) {
   );
 }
 function art(e) {
-  let sheet = 'faces',
-    i = portraits.indexOf(e.id);
-  if (i < 0) {
-    sheet = 'faces2';
-    i = portraits2.indexOf(e.id);
-  }
-  if (i < 0) {
-    sheet = 'atlas';
-    i = scenes.indexOf({ tanngrisnir: 'goats', tanngnjostr: 'goats', muninn: 'huginn' }[e.id] || e.id);
-  }
-  return i < 0
-    ? sigil(e)
-    : '<span aria-hidden="true" class="print" style="background-image:url(assets/' +
-        sheet +
-        '.webp);background-position:' +
-        (i % 5) * 25 +
-        '% ' +
-        Math.floor(i / 5) * 25 +
-        '%"></span>';
+  const image = artwork.get({ tanngrisnir: 'goats', tanngnjostr: 'goats', muninn: 'huginn' }[e.id] || e.id);
+  if (!image) return sigil(e);
+  const { sheet, i } = image;
+  return `<span aria-hidden="true" class="print" style="background-image:url(assets/${sheet}.webp);background-position:${(i % 5) * 25}% ${Math.floor(i / 5) * 25}%"></span>`;
 }
 function link(id, label) {
   return db[id] && eligible(db[id])
