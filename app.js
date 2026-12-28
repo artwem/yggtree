@@ -116,6 +116,10 @@ const scenes2 =
   'valhalla urdwell hvergelmir utgard gautland aesir vanir jotnar elves dwarves megingjord mead andvaranaut falcon hair valkyries einherjar volsungs gjukings ivaldisons fjalar galar gylfi ginnungagap ragnarok'.split(
     ' ',
   );
+const scenes3 =
+  'vigrid laerad zealand elivagar gjoll var hugi nanna lofn fimafeng hlidskjalf mistletoe gleipnir shoe bowl geirrod hyrrokkin vadi audhumla modgud rannet naglfar hringhorni garm fimbulwinter'.split(
+    ' ',
+  );
 const artwork = new Map();
 for (const [sheet, ids] of Object.entries({
   faces: portraits,
@@ -124,6 +128,7 @@ for (const [sheet, ids] of Object.entries({
   faces4: portraits4,
   atlas: scenes,
   atlas2: scenes2,
+  atlas3: scenes3,
 })) {
   ids.forEach((id, i) => artwork.set(id, { sheet, i }));
 }

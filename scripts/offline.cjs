@@ -23,6 +23,7 @@ const shell = [
   'assets/forest.webp',
   'assets/atlas.webp',
   'assets/atlas2.webp',
+  'assets/atlas3.webp',
   'assets/faces.webp',
   'assets/faces2.webp',
   'assets/faces3.webp',
