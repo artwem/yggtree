@@ -1,0 +1,72 @@
+.training {
+  max-width: 780px;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.training .panel { padding: clamp(14px, 3vw, 24px) }
+.training h2:focus { outline: none }
+.training h3 { margin: .85em 0 .5em }
+.training p { line-height: 1.55; margin: .65em 0 }
+.training .tr-flex, .training .tr-grid, .training .tr-answers {
+  display: flex;
+  gap: 9px;
+  margin-block: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.training .tr-grid, .training .tr-answers {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.training .tr-answers { grid-template-columns: minmax(0, 1fr) }
+.training .btn { white-space: normal; line-height: 1.35; min-height: 44px }
+.training .btn:disabled { opacity: .6; cursor: default }
+.training .btn.tr-choice {
+  display: grid;
+  text-align: left;
+  justify-items: start;
+  align-content: center;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  gap: 4px;
+  width: 100%;
+}
+.training .tr-choice:hover:enabled { border-color: var(--accent) }
+.training > .tr-choice { margin-bottom: 8px }
+.training .tr-choice span { font-size: .88em }
+.training .tr-head h3, .training .tr-question h3:first-child { margin-top: 0 }
+.training .tr-head .tr-flex { margin-bottom: 0 }
+.training .tr-back { background: transparent; padding: 6px; border: 0; color: var(--muted) }
+.training .tr-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.training .tr-calendar span {
+  text-align: center;
+  padding: 8px 0;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.training .tr-calendar .tr-day, .training .tr-answers button.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+.training .tr-progress { display: block; width: 100%; margin-bottom: 18px; height: 7px; accent-color: var(--accent) }
+.training .tr-detail .tr-why { white-space: pre-line }
+.training .tr-ok, .training .tr-no { display: block; font-size: 1.15em }
+.training .tr-no { color: var(--muted) }
+.training details { padding-block: 12px; border-bottom: 1px solid var(--line) }
+.training summary { cursor: pointer }
+.training .tr-question { font-size: 1.06em }
+.training .tr-answers .btn { padding: 12px; height: auto }
+@media (max-width: 480px) {
+  .training .btn.tr-choice { padding: 11px; font-size: .94rem }
+  .training .tr-question .tr-answers .btn { padding: 9px }
+}

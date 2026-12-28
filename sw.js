@@ -1,0 +1,24 @@
+const VERSION='yggtree-45039f507f1454';
+const SHELL=["index.html","manifest.webmanifest","app.css","study.css","books.css","app.js","tree.js","study.js","books.js","data.js","books-data.js","refs.js","gaiman.js","svetlanov.js","assets/192.png","assets/512.png","assets/forest.webp","assets/atlas.webp","assets/faces.webp","assets/tree.svg"];
+const base=self.registration.scope;
+const urls=SHELL.map(path=>new URL(path,base).href);
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(VERSION);
+ await Promise.all(urls.map(async url=>{
+   const response=await fetch(url,{cache:'reload'});
+   if(!response.ok)throw Error('Missing '+url);
+   await cache.put(url,response)
+ }));
+ await self.skipWaiting()
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ for(const key of await caches.keys())if(key.startsWith('yggtree-')&&key!==VERSION)await caches.delete(key);
+ await self.clients.claim()
+})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request,u=new URL(req.url);
+ if(req.method!=='GET'||!req.url.startsWith(base))return;
+ u.hash='';u.search='';
+ const path=u.href===base?urls[0]:u.href;
+ if(urls.includes(path))event.respondWith(caches.open(VERSION).then(cache=>cache.match(path)).then(hit=>hit||fetch(req)))
+});

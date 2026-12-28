@@ -1,0 +1,218 @@
+'use strict';
+const $=s=>document.querySelector(s), root=$('#root'), key='yggtree.v1';
+const defaults={read:[],scope:'all',safe:0,study:{},recent:[],stars:[],theme:'auto',factStars:[]};
+window.S={...defaults,...JSON.parse(localStorage.getItem(key)||'{}')};
+function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch{notify('Не удалось сохранить данные. Проверьте свободное место.')}}
+function esc(s){return String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))}
+function notify(text){$('#toast').textContent=text; clearTimeout(notify.t);notify.t=setTimeout(()=>$('#toast').textContent='',3000)}
+const paths={
+ star:'M12 2l3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z',
+ moon:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ tune:'M3 7h3m6 0h9M3 17h10m6 0h2M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m7 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
+ people:'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M5 21v-2a7 6 0 1 1 14 0v2M2 18q-1-4 3-6M22 18q1-4-3-6',
+ tree:'M12 2v16m-7 4 7-5 7 5M3 11l9 5 9-5M4 5l8 6 8-6M8 3l4 4 4-4M7 7V4m10 3V4M12 18v4',
+ books:'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
+ facts:'M6 17c0-6-9-12 15-15-1 11-2 17-15 15ZM2 22 17 7m-6 6h6',
+ study:'M4 3l16 16M20 3 4 19M4 3l5 1M4 3l1 5M20 3l-5 1m5-1-1 5M3 14l7 7m4 0 7-7',
+ right:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',diamond:'M12 2l8 10-8 10-8-10zM12 7v10'
+};
+function icon(k){return '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="'+(paths[k]||paths.diamond)+'"/></svg>'}
+document.querySelectorAll('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon));
+const db=Object.fromEntries(DATA.map(e=>[e.id,e])),chap=Object.fromEntries(CHAPTERS.map(c=>[c.id,c]));
+function refs(e){return (window.REFS?.[e.id]||[]).map(([id,p])=>({id,p}))}
+function nameOf(e){return (S.scope==='s'&&e.s)||e.name}
+const mnemonics={
+ odin:'Один глаз. Два ворона. Восемь ног у коня.',
+ thor:'Молот в руке, пояс на талии, два козла в упряжке.',
+ loki:'Отец волка и мать коня.',
+ heimdall:'Страж моста слышит даже то, как растёт трава.',
+ tyr:'Рука в пасти волка — цена данного слова.',
+ freya:'Кошки в упряжке, соколиные перья за плечами.',
+ freyr:'Золотая щетина вепря напоминает о спелой ниве.',
+ frigg:'Мать, которая забыла попросить клятву у омелы.',
+ idunn:'Пока в ларце есть яблоки, у богов нет седин.',
+ skadi:'Лыжи, горы и муж, выбранный по ногам.',
+ bragi:'Чтобы вспомнить бога поэзии, представьте арфу на пиру.',
+ baldr:'Самый светлый из асов и крошечная веточка омелы.',
+ sleipnir:'Вдвое больше ног, чем у обычного коня.',
+ sigurd:'Капля драконьей крови открыла ему язык птиц.'
+};
+const source=c=>c.book==='s'?'Светланов':'Гейман',inBook=c=>S.scope==='all'||S.scope===c.book;
+function eligible(e){return (S.scope==='all'&&S.safe!==2)||refs(e).some(r=>chap[r.id]&&inBook(chap[r.id])&&(S.safe!==2||S.read.includes(r.id)))}
+function entities(){return DATA.filter(eligible)}
+function visible(c){return inBook(c)&&(!S.safe||S.read.includes(c.id))}
+const portraits='odin thor loki freya frigg fenrir tyr heimdall baldr hel njord freyr bragi idunn sif skadi mimir ymir surtr jormungandr sleipnir sigurd brynhild gudrun gunnar'.split(' ');
+const scenes='asgard midgard vanaheim alfheim jotunheim svartalfheim niflheim muspelheim helheim yggdrasil mjolnir gungnir draupnir skidbladnir gram bifrost huginn fafnir gullinbursti goats brisingamen apples gjallarhorn mimirwell norns'.split(' ');
+function art(e){
+ let i=portraits.indexOf(e.id),scene=i<0;
+ if(scene)i=scenes.indexOf(({tanngrisnir:'goats',tanngnjostr:'goats',muninn:'huginn'})[e.id]||e.id);
+ return i<0?'<span class="monogram">'+esc(nameOf(e)[0])+'</span>':'<span aria-hidden="true" class="print" style="background-image:url(assets/'+(scene?'atlas':'faces')+'.webp);background-position:'+i%5*25+'% '+Math.floor(i/5)*25+'%"></span>'
+}
+function link(id,label){return db[id]&&eligible(db[id])?'<a class="chip" href="#person/'+id+'">'+esc(label||(nameOf(db[id])+({vali:' · сын Одина',valiloki:' · сын Локи',skadiman:' · хозяин Бреди',skadi:' · великанша'}[id]||'')))+'</a>':''}
+const empty=(msg='Здесь пока пусто')=>'<p class="panel muted">'+msg+(S.safe?' Проверьте отметки прочитанных глав в разделе «Книги».':'')+'</p>';
+function line(e){return '<a class="entry row" href="#person/'+e.id+'">'+art(e)+'<span><b>'+esc(nameOf(e))+'</b><small>'+esc(S.safe===2?e.kind:e.role)+'</small></span>'+icon('right')+'</a>'}
+const norm=v=>String(v).toLowerCase().replaceAll('ё','е').replace(/[^a-zа-я0-9]/g,'');
+function near(a,b){
+ if(a.length<4||Math.abs(a.length-b.length)>1)return false;
+ let i=0;while(i<a.length&&a[i]===b[i])i++;
+ return a.slice(i+1)===b.slice(i+1)||a.slice(i)===b.slice(i+1)||a.slice(i+1)===b.slice(i)||a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2)
+}
+function matches(query,kind){
+ const q=norm(query);
+ return entities().filter(e=>!kind||e.kind===kind).map(e=>{
+ let names=[nameOf(e),e.name,e.s,...(e.alt||[]),...(window.FORMS?.[e.id]||[])].filter(Boolean).map(norm);
+ return [e,!q?0:names.includes(q)?0:names.some(n=>n.startsWith(q))?1:names.some(n=>n.includes(q))?2:names.some(n=>near(n,q))?3:4]
+ }).filter(x=>x[1]<4).sort(([a,x],[b,y])=>x-y||nameOf(a).localeCompare(nameOf(b),'ru')).map(x=>x[0])
+}
+function searchBox(){return '<label class="find row">'+icon('search')+'<input id="query" type="search" placeholder="Имя, предмет или место" aria-label="Поиск по справочнику" autocomplete="off"></label>'}
+function lookup(home){
+ const q=$('#query'),out=$('#results');
+ q.value=history.state?.query||'';
+ function update(){let k=history.state?.kind||'';
+ let show=!home||!!q.value.trim();
+ if(home)$('#landing').hidden=show;
+ let list=show?matches(q.value,k):[];
+ out.innerHTML=show?'<p class="muted">Найдено · '+list.length+'</p><div class="entries">'+(list.map(line).join('')||empty('Совпадений нет. Попробуйте другое написание.'))+'</div>':'';
+ document.querySelectorAll('[data-kind]').forEach(x=>x.classList.toggle('active',x.dataset.kind===k))}
+ q.oninput=()=>{sessionStorage.yggQuery=q.value;history.replaceState({...history.state,query:q.value},'');update()};
+ document.querySelectorAll('[data-kind]').forEach(x=>x.onclick=()=>{history.replaceState({...history.state,kind:x.dataset.kind},'');update()});update()
+}
+function heading(title,href,label='Все'){return '<div class="sectionHead row"><h2>'+title+'</h2>'+(href?'<a class="row" href="#'+href+'">'+label+icon('right')+'</a>':'')+'</div>'}
+function home(){
+ let stats=studyStats(), ids=[...new Set([...S.recent,...portraits,...DATA.map(e=>e.id)])].filter(i=>db[i]&&eligible(db[i])).slice(0,6);
+ const facts=allFacts(),item=facts[Math.floor(Date.now()/86400000)%facts.length];
+ root.innerHTML=searchBox()+'<section id="results"></section><div id="landing">'+
+ '<section class="hero"><div class="over">◆ &nbsp; '+esc(stats.rank)+'</div><h1>Тренировка дня</h1><p>10 заданий &nbsp; · &nbsp; 3–5 минут</p><a class="btn" href="#study/daily">Начать '+icon('right')+'</a></section>'+
+ heading(S.recent.length?'Недавние':'Знакомство с героями','people','Справочник')+
+ '<div class="portraits">'+(ids.map(id=>'<a href="#person/'+id+'">'+art(db[id])+'<b>'+esc(nameOf(db[id]))+'</b></a>').join('')||empty('Отметьте главы, чтобы открыть персонажей.'))+'</div>'+
+ '<div class="duo">'+(item?'<a class="panel dailyFact" href="#facts/'+item.key+'"><div class="over">'+icon('facts')+' Факт дня</div><p>'+esc(item.text)+'</p><small>'+source(item.c)+' · '+esc(item.c.title)+'</small></a>':'')+
+ '<a class="panel" href="#study/stats"><div class="over">'+icon('tree')+' Мой прогресс</div><h2>'+esc(stats.rank)+'</h2><p>Освоено · '+stats.learned+' &nbsp; К повторению · '+stats.due+'</p></a></div>'+
+ (!S.read.length?'<a class="panel row" href="#books">'+icon('books')+' Отметить прочитанные главы или добавить EPUB '+icon('right')+'</a>':'')+'</div>';
+ lookup(true)
+}
+function directory(){
+ root.innerHTML='<h1>Справочник</h1>'+searchBox()+'<div class="chips">'+['',...new Set(DATA.map(e=>e.kind))].map(k=>'<button class="chip" data-kind="'+k+'">'+(k||'Все')+'</button>').join('')+'</div><section id="results"></section>';lookup(false)
+}
+
+window.PAIRS=[
+ ['freyr','freya','Брат и сестра из ванов. Фрейру принадлежит золотой вепрь, Фрейе — ожерелье.'],
+ ['frigg','freya','Фригг — мать Бальдра. Фрейя — сестра Фрейра.'],
+ ['hel','helheim','Хель — дочь Локи. Тем же именем называют её царство.'],
+ ['vali','valiloki','Один Вали — сын Одина, другой — сын Локи.'],
+ ['loki','utgardloki','Локи участвует в испытаниях. Утгарда-Локи их устраивает.'],
+ ['midgard','asgard','В Мидгарде живут люди, в Асгарде — асы.'],
+ ['huginn','muninn','Хугин напоминает о мысли, Мунин — о памяти.'],
+ ['skoll','hati','Сколль гонится за солнцем, Хати — за луной.'],
+ ['sleipnir','svadilfari','Слейпнир носит Одина. Его отец Свадильфари таскал камни.'],
+ ['idunn','sif','Яблоки молодости у Идунн, золотые волосы у Сив.'],
+ ['bifrost','yggdrasil','Биврёст — мост, Иггдрасиль — дерево, которое соединяет миры.'],
+ ['norns','valkyries','Норны определяют судьбы, валькирии выбирают павших.'],
+ ['ymir','mimir','Из тела Имира создали мир. У источника Мимира ищут мудрость.'],
+ ['thor','tyr','Тор известен своим молотом, Тюр — отвагой при связывании волка.'],
+ ['njord','freyr','Ньёрд связан с морем. Его сын Фрейр приносит урожай.'],
+ ['fenrir','garm','Фенрир — сын Локи, Гарм — пёс у входа в мир мёртвых.'],
+ ['sol','mani','Соль ведёт солнце, Мани — луну.'],
+ ['jormungandr','nidhogg','Мировой змей опоясывает Мидгард. Нидхёгг грызёт корень ясеня.'],
+ ['surtr','ymir','Сурт приходит с огнём в конце времён. Имир появляется в самом начале.'],
+ ['niflheim','muspelheim','Холод и туман Нифльхейма встречаются с жаром Муспелльхейма.'],
+ ['gullinbursti','gullfaxi','У первого золотая щетина, у второго — золотая грива. Вепрь и конь.'],
+ ['sigurd','sigmund','Сигмунд — отец, Сигурд — его сын, победитель дракона.'],
+ ['brynhild','gudrun','Брюнхильд проснулась благодаря Сигурду. Гудрун стала его женой.'],
+ ['gungnir','mjolnir','Гунгнир — копьё Одина, Мьёлльнир — молот Тора.']
+].filter(([a,b])=>db[a]&&db[b]);
+function toggle(list,id){let i=list.indexOf(id);if(i<0)list.push(id);else list.splice(i,1);save()}
+function star(list,id){return '<button class="star '+(S[list].includes(id)?'on':'')+'" data-list="'+list+'" data-id="'+id+'" aria-label="Избранное" aria-pressed="'+S[list].includes(id)+'">'+icon('star')+'</button>'}
+root.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-list]');if(!b)return;
+ toggle(S[b.dataset.list],b.dataset.id);b.outerHTML=star(b.dataset.list,b.dataset.id);
+ if(location.hash==='#saved')render()
+});
+function allFacts(){return CHAPTERS.filter(visible).flatMap(c=>c.facts.map((f,i)=>({...f,c,key:c.id+'-'+i})))}
+function fact(f){return '<article class="panel"><div class="row spread"><a href="#books/'+f.c.id+'">'+source(f.c)+' · '+esc(f.c.title)+'</a>'+star('factStars',f.key)+'</div><p>'+esc(f.text)+'</p><div class="row spread"><a href="#books/'+f.c.id+'/'+f.p+'">К тексту · § '+f.p+'</a><a href="#study/'+f.c.id+'">Тренировка →</a></div></article>'}
+function facts(id){
+ let items=allFacts(),one=items.find(f=>f.key===id);
+ let tabs=[['','Истории'],['pairs','Не перепутай'],['atlas','Ассоциации'],['edda','Старшая Эдда']];
+ root.innerHTML='<h1>Факты</h1><div class="chips">'+tabs.map(([k,t])=>'<a class="chip '+((id||'')===k?'active':'')+'" href="#facts/'+k+'">'+t+'</a>').join('')+'</div><div id="collection"></div>';
+ const out=$('#collection');
+ if(one){out.innerHTML=fact(one)+'<a href="#facts">Все истории →</a>';return}
+ if(S.safe===2&&['pairs','atlas'].includes(id)){out.innerHTML=empty('В строгом режиме доступны только истории из прочитанных глав.');return}
+ if(id==='pairs'){ 
+ let pairs=PAIRS.filter(([a,b])=>[a,b].every(i=>eligible(db[i])&&(!S.safe||refs(db[i]).some(r=>S.read.includes(r.id)))));
+ out.innerHTML=pairs.length?'<a class="btn primary" href="#study/pairs">Закрепить отличия</a><div class="duo">'+pairs.map(([a,b,t])=>'<div class="panel">'+link(a)+' '+link(b)+'<p>'+esc(t)+'</p></div>').join('')+'</div>':empty();return}
+ if(id==='edda'){
+ out.innerHTML=S.safe||S.scope!=='all'?empty('Дополнительные источники доступны в режиме «Все книги» без ограничений.'):'<p>«Речи Гримнира» · перевод и комментарии Генри Беллоуза</p><div class="duo">'+[[18,'Вепря Сэхримнира варят для воинов каждый день. К вечеру он снова цел.'],[19,'Один угощает Гери и Фреки своей едой. Ему самому хватает вина.'],[20,'Один беспокоится за обоих воронов, но больше всего боится, что не вернётся Мунин — память.'],[25,'На крыше чертога стоит коза Хейдрун. Она кормится ветвями, а воины получают от неё мёд.'],[26,'Рядом с козой кормится олень. Капли с его рогов попадают в источник Хвергельмир.'],[32,'Рататоск бегает по стволу ясеня и переносит слова между орлом и драконом.']].map(([n,t])=>'<article class="panel"><p>'+t+'</p><a href="https://sacred-texts.com/book/the-poetic-edda/grimnismol" target="_blank" rel="noopener">Строфа '+n+' ↗</a></article>').join('')+'</div>';return}
+ if(id==='atlas'){out.innerHTML='<div class="entries">'+(entities().filter(e=>!S.safe||refs(e).some(r=>S.read.includes(r.id))).map(line).join('')||empty())+'</div>';return}
+ out.innerHTML='<div class="row filters"><select id="topic" aria-label="Глава"><option value="">Все главы</option>'+CHAPTERS.filter(visible).map(c=>'<option value="'+c.id+'">'+source(c)+' · '+esc(c.title)+'</option>').join('')+'</select><button class="btn" id="shuffle">Наугад</button></div><div class="duo" id="cards"></div>';
+ function show(random){let a=items.filter(f=>!$('#topic').value||f.c.id===$('#topic').value);$('#cards').innerHTML=(random&&a.length?fact(a[Math.floor(Math.random()*a.length)]):a.map(fact).join(''))||empty()}
+ $('#topic').onchange=()=>show();$('#shuffle').onclick=()=>show(true);show()
+}
+function person(id,tab){
+ 
+ let e=db[id];if(!e||!eligible(e)){root.innerHTML=empty('Карточка недоступна с текущими фильтрами.');return}
+ S.recent=[id,...S.recent.filter(x=>x!==id)].slice(0,12);save();
+ let rs=refs(e).filter(r=>chap[r.id]&&inBook(chap[r.id])&&(S.safe!==2||S.read.includes(r.id)));
+ let names=[...new Set([e.name,e.s,...(e.alt||[]).filter(n=>!(window.FORMS?.[id]||[]).includes(n))].filter(x=>x&&x!==nameOf(e)))];
+ let tabs=[['','Кратко'],['links','Связи'],['stories','Мифы'],['refs','Источники']];
+ let section='';
+ if(tab==='stories'||tab==='refs'){
+ section=rs.map(r=>{let c=chap[r.id];return '<a class="panel" href="#books/'+r.id+(tab==='refs'?'/'+r.p:'')+'"><small>'+source(c)+(tab==='refs'?' · § '+r.p:'')+'</small><b>'+esc(c.title)+'</b>'+(tab==='stories'?'<p>'+esc(c.summary)+'</p>':'')+'</a>'}).join('')||empty('Прямых упоминаний не найдено.')
+ }else{
+ let edges=relations(id,true);
+ let children=edges.map(([label,i])=>'<div class="row spread relation"><span>'+esc(label)+'</span>'+link(i)+'</div>');
+ section=(tab?'':'<p class="lead">'+esc(S.safe===2?'Открыто по прочитанным главам. Полное описание доступно без строгого фильтра.':e.desc)+'</p>')+(children.slice(0,tab?Infinity:5).join('')||'')+(children.length>5&&!tab?'<a href="#person/'+id+'/links">Все связи →</a>':'')
+ }
+ root.innerHTML='<div class="row spread"><button id="back" class="row">'+icon('back')+' Назад</button>'+star('stars',id)+'</div><div class="profile"><aside>'+art(e)+'<p class="over">'+esc(e.kind)+'</p><h1>'+esc(nameOf(e))+'</h1><p>'+esc(S.safe===2?'':e.role)+'</p>'+(mnemonics[id]&&S.safe!==2?'<blockquote>'+mnemonics[id]+'</blockquote>':'')+'<small>'+esc(names.join(' · '))+'</small></aside><div><div class="chips">'+tabs.map(([k,t])=>'<a class="chip '+((tab||'')===k?'active':'')+'" href="#person/'+id+'/'+k+'">'+t+'</a>').join('')+'</div>'+section+'<div class="chips"><a class="btn" href="#tree/family/'+id+'">Открыть древо</a><a class="btn primary" href="#study/'+id+'">Проверить себя</a></div></div></div>';
+ if(matchMedia('(min-width:1000px)').matches){
+ const side=document.createElement('aside');side.className='directorySide';
+ side.innerHTML=searchBox()+'<section id="results"></section>';
+ const content=document.createElement('div');content.className='detailPane';
+ content.append(...root.childNodes);root.append(side,content);root.classList.add('split');
+ if(!history.state?.query&&sessionStorage.yggQuery)history.replaceState({...history.state,query:sessionStorage.yggQuery},'');
+ lookup(false);
+ }
+ $('#back').onclick=()=>history.state?.internal?history.back():go('people')
+}
+function settings(){
+ root.innerHTML='<h1>Настройки</h1><section class="panel"><h2>Спойлеры</h2>'+['Без ограничений','Без спойлеров в фактах и тренировках','Строгий режим'].map((t,i)=>'<label class="row"><input type="radio" name="safe" value="'+i+'" '+(S.safe===i?'checked':'')+'>'+t+'</label>').join('')+'<p class="muted">Строгий режим также скрывает описания, связи и события вне прочитанных глав. Отметьте их в разделе «Книги».</p></section><section class="panel"><h2>Перенос на другое устройство</h2><p>Копия содержит настройки, прогресс, закладки и избранное. EPUB нужно загрузить отдельно.</p><div class="chips"><button class="btn primary" id="dump">Скачать JSON</button><label class="btn">Восстановить<input hidden type="file" accept=".json" id="restore"></label></div></section><p class="muted">Данные хранятся в этом браузере. При очистке они могут исчезнуть.</p><a href="https://github.com/artwem/yggtree" target="_blank" rel="noopener">YGGTREE на GitHub ↗</a>';
+ document.querySelectorAll('[name=safe]').forEach(x=>x.onchange=()=>{S.safe=Number(x.value);save();notify('Настройки сохранены')});
+ $('#dump').onclick=()=>{let a=document.createElement('a');a.download='yggtree.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({yggtree:1,data:S})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+ $('#restore').onchange=async e=>{try{
+ let {yggtree,data}=JSON.parse(await e.target.files[0].text());
+ if(yggtree!==1||!['g','s','all'].includes(data.scope)||![0,1,2].includes(data.safe)||!['recent','read','stars','factStars'].every(k=>Array.isArray(data[k])&&data[k].every(i=>typeof i==='string'))||!data.study||typeof data.study!=='object')throw Error();
+ if(confirm('Заменить текущий прогресс и настройки данными из копии?')){localStorage.setItem(key,JSON.stringify(data));location.reload()}
+ }catch{notify('Не удалось прочитать копию YGGTREE')}}
+}
+function go(...args){let h='#'+args.filter(x=>x!=null).join('/');if(location.hash===h)render();else location.hash=h}
+function paint(){
+ let dark=S.theme==='dark'||(S.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);
+ document.documentElement.classList.toggle('dark',dark);$('#theme').innerHTML=icon(dark?'sun':'moon');
+}
+$('#theme').onclick=()=>{S.theme=document.documentElement.classList.contains('dark')?'light':'dark';save();paint()};
+$('#scope').onchange=e=>{S.scope=e.target.value;save();render()};
+const menu={people:'Справочник',tree:'Древо',books:'Книги',facts:'Факты',study:'Тренировки'};
+function render(){
+ let [page,id,extra]=location.hash.slice(1).split('/');
+ $('#scope').value=S.scope;
+ $('#nav').innerHTML=Object.entries(menu).map(([k,v])=>'<a href="#'+k+'" '+((page==='person'?'people':page)===k?'aria-current="page"':'')+'>'+icon(k)+v+'</a>').join('');
+ root.className='wrap';root.replaceChildren();root.onclick=null;
+ document.title=(menu[page]||'Атлас')+' · YGGTREE';
+ if(page==='saved')root.innerHTML='<h1>Избранное</h1><div class="entries">'+S.stars.map(i=>db[i]).filter(e=>e&&eligible(e)).map(line).join('')+'</div><div class="duo">'+allFacts().filter(f=>S.factStars.includes(f.key)).map(fact).join('')+'</div>'+(root.querySelector('article')||S.stars.length||S.factStars.length?'':empty('Нажмите звезду на карточке или факте.'));
+ else if(page==='books')renderBooks(root,id,Number(extra)||undefined);
+ else if(page==='tree')renderTree(root,id,extra);
+ else if(page==='study')renderStudy(root,id,extra);
+ else ({settings,person,people:directory,facts}[page]||home)(id,extra);
+ window.scrollTo(0,history.state?.scroll||0)
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){
+ e.preventDefault();if(!$('#query')){go('people');setTimeout(()=>$('#query')?.focus(),50)}else $('#query').focus()
+ }
+ if(e.key==='Escape'&&$('#query')?.value){$('#query').value='';$('#query').dispatchEvent(new Event('input'))}
+});
+history.scrollRestoration='manual';
+addEventListener('scroll',()=>{if(history.state?.ready)history.replaceState({...history.state,scroll:scrollY},'')},{passive:true});
+addEventListener('hashchange',()=>{if(!history.state)history.replaceState({ready:true,internal:true},'');render()});
+history.replaceState({...history.state,ready:true},'');paint();render();
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js');
+
