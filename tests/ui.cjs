@@ -48,13 +48,17 @@ const { chromium } = require('playwright'),
           .slice(0, 4),
       ]),
     );
-    for (let width of [390, 1100]) {
+    for (let width of [320, 390, 1100]) {
       await p.setViewportSize({ width, height: 820 });
       for (const page of [
         'home',
         'people',
         'person/odin',
         'person/loki/links',
+        'person/thor/family',
+        'person/asgard/links',
+        'person/gleipnir',
+        'tree/worlds/midgard',
         'books',
         'books/g16',
         'facts',
@@ -79,10 +83,65 @@ const { chromium } = require('playwright'),
           document.querySelector('main').innerText.length,
         ]);
         assert(excess <= 1 && len >= 5, [page, width, excess, len].join(' '));
+        if (page === 'person/gleipnir') {
+          assert(await p.locator('.relGroup [href="#person/fenrir"]').count());
+          if (width === 390) await p.screenshot({ path: 'work/gleipnir-test.png' });
+        }
+        if (page === 'person/loki/links') {
+          const kids = p.locator('.relGroup').filter({ hasText: 'Дети' });
+          assert.equal(await kids.count(), 1);
+          assert((await kids.locator('a').count()) >= 5);
+        }
+        if (page === 'person/thor/family') {
+          assert((await p.locator('#cardPedigree .node').count()) >= 5);
+          assert.equal(await p.locator('#cardPedigree path[data-child=ullr][data-parent=thor]').count(), 0);
+          await p.locator('#cardPedigree [data-dir=up]').click();
+          assert.equal(await p.locator('#cardPedigree [data-generation="1"]').count(), 0);
+        }
+        if (page === 'tree/graph') {
+          await p.locator('.familyRoot>summary').first().click();
+          await p.locator('.familyRoot[open] [data-layout="list"]').click();
+          await p.locator('.familyRoot[open] [data-expand]').click();
+          assert((await p.locator('.familyRoot[open] .member').count()) > 5);
+          assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+          if (width === 390) await p.screenshot({ path: 'work/forest-test.png' });
+          await p.locator('#lineageSearch').fill('Сигурд');
+          assert((await p.locator('.familyRoot').count()) > 0);
+        }
+        if (page === 'tree/worlds/midgard') {
+          await p.locator('#worldInfo .toggleGroups').click();
+          assert((await p.locator('#worldInfo .worldGroup[open]').count()) > 5);
+          if (width === 390) await p.screenshot({ path: 'work/world-test.png' });
+        }
+        if (page === 'person/asgard/links') {
+          if (width === 390) await p.screenshot({ path: 'work/asgard-test.png' });
+          assert.equal(await p.locator('.relGroup h3').filter({ hasText: 'Обитатель' }).count(), 0);
+        }
         if (width === 390 && ['home', 'study', 'books', 'tree', 'person/odin'].includes(page))
           await p.screenshot({ path: 'work/mobile' + page.split('/')[0] + '.png' });
       }
     }
+    const complaints = await p.evaluate(() => {
+      let errors = [];
+      for (let scope of ['all', 'g', 's']) {
+        S.scope = scope;
+        const fam = kinship();
+        for (const e of entities()) {
+          const edges = relations(e.id, true, fam),
+            area = document.createElement('div');
+          area.innerHTML = e.world === e.id ? worldGroups(e.id, edges) : groupLinks(edges).html;
+          const titles = [...area.querySelectorAll('h3,summary')].map((x) => x.firstChild.textContent.trim());
+          if (new Set(titles).size !== titles.length) errors.push([e.id, 'duplicate heading']);
+          for (const row of area.querySelectorAll('.chips')) {
+            const links = Array.from(row.querySelectorAll('a'), (a) => a.hash);
+            if (new Set(links).size !== links.length) errors.push([e.id, 'duplicate link']);
+          }
+        }
+      }
+      S.scope = 'all';
+      return errors;
+    });
+    assert.deepEqual(complaints, []);
     await p.goto(p.url().split('#')[0] + '#home');
     await p.locator('#query').fill('Мйольнир');
     await p.locator('#results a[href="#person/mjolnir"]').click();
@@ -108,13 +167,11 @@ const { chromium } = require('playwright'),
     p.once('dialog', (d) => d.accept());
     await Promise.all([
       p.waitForEvent('load'),
-      p
-        .locator('#restore')
-        .setInputFiles({
-          name: 'yggtree.json',
-          mimeType: 'application/json',
-          buffer: Buffer.from(JSON.stringify(saved)),
-        }),
+      p.locator('#restore').setInputFiles({
+        name: 'yggtree.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(saved)),
+      }),
     ]);
     await p.locator('[name=safe][value="2"]:checked').waitFor();
     await p.locator('[name=safe][value="0"]').check();
@@ -128,6 +185,7 @@ const { chromium } = require('playwright'),
     await p.locator('#theme').click();
     await p.locator('#nav a[href="#tree"]').click();
     await p.locator('[href="#tree/path"]').click();
+    await p.locator('#to').waitFor();
     await p.locator('#from').selectOption('odin');
     await p.locator('#to').selectOption('fenrir');
     assert((await p.locator('#drawing').innerText()).includes('Фенрир'));

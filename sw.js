@@ -1,4 +1,4 @@
-const VERSION='yggtree-4528a417e585f5';
+const VERSION='yggtree-7e1c88e3401281';
 const SHELL=["index.html","manifest.webmanifest","app.css","study.css","books.css","app.js","tree.js","study.js","books.js","data.js","books-data.js","refs.js","gaiman.js","svetlanov.js","gaiman-extra.js","svetlanov-extra.js","assets/192.png","assets/512.png","assets/forest.webp","assets/atlas.webp","assets/faces.webp","assets/tree.svg"];
 const base=self.registration.scope;
 const urls=SHELL.map(path=>new URL(path,base).href);

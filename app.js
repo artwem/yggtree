@@ -66,17 +66,17 @@ const mnemonics = {
   odin: 'Один глаз. Два ворона. Восемь ног у коня.',
   thor: 'Молот в руке, пояс на талии, два козла в упряжке.',
   loki: 'Отец волка и мать коня.',
-  heimdall: 'Страж моста слышит даже то, как растёт трава.',
+  heimdall: 'Страж моста поднимет рог, когда придут враги.',
   tyr: 'Рука в пасти волка — цена данного слова.',
-  freya: 'Кошки в упряжке, соколиные перья за плечами.',
+  freya: 'Соколиные перья за плечами, золотое ожерелье на шее.',
   freyr: 'Золотая щетина вепря напоминает о спелой ниве.',
-  frigg: 'Мать, которая забыла попросить клятву у омелы.',
-  idunn: 'Пока в ларце есть яблоки, у богов нет седин.',
-  skadi: 'Лыжи, горы и муж, выбранный по ногам.',
+  frigg: 'Мать, которая сочла омелу слишком юной для клятвы.',
+  idunn: 'Её яблоки возвращают богам молодость.',
+  skadi: 'Снег в горах и муж, выбранный по ногам.',
   bragi: 'Чтобы вспомнить бога поэзии, представьте арфу на пиру.',
   baldr: 'Самый светлый из асов и крошечная веточка омелы.',
   sleipnir: 'Вдвое больше ног, чем у обычного коня.',
-  sigurd: 'Капля драконьей крови открыла ему язык птиц.',
+  sigurd: 'Обжёг палец, готовя сердце дракона, и понял язык птиц.',
 };
 const source = (c) => (c.book === 's' ? 'Светланов' : 'Гейман'),
   inBook = (c) => S.scope === 'all' || S.scope === c.book;
@@ -347,16 +347,21 @@ window.PAIRS = [
   ['ymir', 'mimir', 'Из тела Имира создали мир. У источника Мимира ищут мудрость.'],
   ['thor', 'tyr', 'Тор известен своим молотом, Тюр — отвагой при связывании волка.'],
   ['njord', 'freyr', 'Ньёрд связан с морем. Его сын Фрейр приносит урожай.'],
-  ['fenrir', 'garm', 'Фенрир — сын Локи, Гарм — пёс у входа в мир мёртвых.'],
+  ['fenrir', 'garm', 'Фенрир сражается с Одином, а пёс Гарм — с Тюром.'],
   ['sol', 'mani', 'Соль ведёт солнце, Мани — луну.'],
   ['jormungandr', 'nidhogg', 'Мировой змей опоясывает Мидгард. Нидхёгг грызёт корень ясеня.'],
   ['surtr', 'ymir', 'Сурт приходит с огнём в конце времён. Имир появляется в самом начале.'],
   ['niflheim', 'muspelheim', 'Холод и туман Нифльхейма встречаются с жаром Муспелльхейма.'],
-  ['gullinbursti', 'gullfaxi', 'У первого золотая щетина, у второго — золотая грива. Вепрь и конь.'],
+  ['gullinbursti', 'gullfaxi', 'Первый — вепрь Фрейра с золотой щетиной. Второй — конь великана Грунгнира.'],
   ['sigurd', 'sigmund', 'Сигмунд — отец, Сигурд — его сын, победитель дракона.'],
-  ['brynhild', 'gudrun', 'Брюнхильд проснулась благодаря Сигурду. Гудрун стала его женой.'],
+  ['brynhild', 'gudrun', 'Сигурд разбудил Брунхильд, а женился на Гудрун.'],
   ['gungnir', 'mjolnir', 'Гунгнир — копьё Одина, Мьёлльнир — молот Тора.'],
 ].filter(([a, b]) => db[a] && db[b]);
+function pairInScope(a, b) {
+  if (S.scope === 's' && ['huginn', 'hel', 'vali'].includes(a)) return false;
+  if (S.scope === 'g' && ['skoll', 'sol', 'gullinbursti'].includes(a)) return false;
+  return true;
+}
 function toggle(list, id) {
   let i = list.indexOf(id);
   if (i < 0) list.push(id);
@@ -439,8 +444,10 @@ function facts(id) {
     return;
   }
   if (id === 'pairs') {
-    let pairs = PAIRS.filter(([a, b]) =>
-      [a, b].every((i) => eligible(db[i]) && (!S.safe || refs(db[i]).some((r) => S.read.includes(r.id)))),
+    let pairs = PAIRS.filter(
+      ([a, b]) =>
+        pairInScope(a, b) &&
+        [a, b].every((i) => eligible(db[i]) && (!S.safe || refs(db[i]).some((r) => S.read.includes(r.id)))),
     );
     out.innerHTML = pairs.length
       ? '<a class="btn primary" href="#study/pairs">Закрепить отличия</a><div class="duo">' +
@@ -566,14 +573,20 @@ function person(id, tab) {
     ),
   ];
   if (S.safe === 2) names = [];
-  let tabs = [
+  const family = kinship();
+  const canDraw = relations(id, false, family).some(([k]) => k === 'Родитель' || k === 'Ребёнок');
+  const tabs = [
     ['', 'Кратко'],
+    ...(canDraw ? [['family', 'Родословная']] : []),
     ['links', 'Связи'],
     ['stories', 'Мифы'],
     ['refs', 'Источники'],
   ];
   let section = '';
-  if (tab === 'stories' || tab === 'refs') {
+  if (tab === 'family' && canDraw) {
+    section =
+      '<div id="cardPedigree"></div>' + groupLinks(relations(id, false, family)).html + evidence(id, family);
+  } else if (tab === 'stories' || tab === 'refs') {
     section =
       rs
         .map((r) => {
@@ -594,16 +607,9 @@ function person(id, tab) {
         })
         .join('') || empty('Прямых упоминаний не найдено.');
   } else {
-    let edges = relations(id, true);
-    if (!tab)
-      edges.sort(
-        ([a], [b]) =>
-          Number(['Родитель', 'Ребёнок', 'Пара'].includes(a)) -
-          Number(['Родитель', 'Ребёнок', 'Пара'].includes(b)),
-      );
-    let children = edges.map(
-      ([label, i]) => '<div class="row spread relation"><span>' + esc(label) + '</span>' + link(i) + '</div>',
-    );
+    const edges = relations(id, true, family);
+    const grouped =
+      e.world === id ? { html: worldGroups(id, edges), more: false } : groupLinks(edges, tab ? Infinity : 4);
     section =
       (tab
         ? ''
@@ -614,8 +620,18 @@ function person(id, tab) {
               : e.desc,
           ) +
           '</p>') +
-      (children.slice(0, tab ? Infinity : 5).join('') || '') +
-      (children.length > 5 && !tab ? '<a href="#person/' + id + '/links">Все связи →</a>' : '');
+      (canDraw
+        ? '<a class="familyLink row" href="#person/' +
+          id +
+          '/family">' +
+          icon('tree') +
+          ' Родословная ' +
+          icon('right') +
+          '</a>'
+        : '') +
+      (grouped.html || (tab ? empty('Связей по выбранным главам пока нет.') : '')) +
+      (grouped.more ? '<a href="#person/' + id + '/links">Все связи →</a>' : '') +
+      (tab ? evidence(id, family) : '');
   }
   root.innerHTML =
     '<div class="row spread"><button id="back" class="row">' +
@@ -651,9 +667,13 @@ function person(id, tab) {
       .join('') +
     '</div>' +
     section +
-    '<div class="chips"><a class="btn" href="#tree/family/' +
-    id +
-    '">Открыть древо</a><a class="btn primary" href="#study/' +
+    '<div class="chips">' +
+    (canDraw
+      ? '<a class="btn" href="#tree/family/' + id + '">Развернуть родословную</a>'
+      : e.kind === 'Места' && e.world === id
+        ? '<a class="btn" href="#tree/worlds/' + id + '">На карте миров</a>'
+        : '') +
+    '<a class="btn primary" href="#study/' +
     id +
     '">Проверить себя</a></div></div></div>';
   if (matchMedia('(min-width:1000px)').matches) {
@@ -669,6 +689,7 @@ function person(id, tab) {
       history.replaceState({ ...history.state, query: sessionStorage.yggQuery }, '');
     lookup(false);
   }
+  if ($('#cardPedigree')) drawPedigree($('#cardPedigree'), id, family);
   $('#back').onclick = () => (history.state?.internal ? history.back() : go('people'));
 }
 function settings() {

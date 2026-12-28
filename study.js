@@ -175,13 +175,25 @@
       questions.push(q);
     }
     const label = (id) => nameOf(byId[id]);
-    const related = (e) =>
-      [
-        ...(e.parents || []).map((id) => ['Родитель', id]),
-        ...(e.partners || []).map((id) => ['Пара', id]),
-        ...(e.links || []),
-        ...(e.world && e.world !== e.id ? [['Мир', e.world]] : []),
-      ].filter(([, id]) => byId[id]);
+    const index = kinship(Boolean(S.safe));
+    // The topic/world field is for browsing. It cannot be used to infer residence.
+    const related = (e) => (index.records.get(e.id) || []).filter(([k, id]) => byId[id] && k !== 'Пара');
+    const excluded = (e) => {
+      // Other relatives (including half siblings) must not appear as distractors.
+      const ids = new Set([e.id, ...e.parents, ...e.partners, ...e.links.map((r) => r[1])]);
+      for (const src of Object.values(KIN))
+        for (const table of ['parents', 'partners', 'links']) {
+          for (const target of Object.keys(src[table][e.id] || {})) ids.add(target);
+        }
+      for (const x of people)
+        if (
+          x.parents.includes(e.id) ||
+          x.parents.some((p) => e.parents.includes(p)) ||
+          x.links.some((r) => r[1] === e.id)
+        )
+          ids.add(x.id);
+      return ids;
+    };
     for (const c of chapters) {
       const timeline = [];
       c.facts.forEach((f, i) => {
@@ -219,7 +231,7 @@
           ch: c.id,
           p: events[0].p,
           events,
-          question: 'В каком порядке эти события описаны в главе «' + c.title + '»?',
+          question: 'В каком порядке эти сведения приводятся в главе «' + c.title + '»?',
           why: events.map((x) => '§ ' + x.p + ' · ' + x.text).join('\n'),
         });
       }
@@ -248,13 +260,10 @@
       const far = others.filter((x) => x.kind !== e.kind);
       const candidates = [...near, ...far];
       const base = { ids: [e.id], why: nameOf(e) + ' — ' + e.role + '.' };
-      const hints = [
-        e.kind,
-        ...related(e)
-          .slice(0, 1)
-          .map(([k, id]) => k + ' · ' + label(id)),
-        e.role,
-      ];
+      // Show a unique clue immediately, even when two siblings share a parent.
+      const hints = [e.kind, e.role];
+      const firstLink = related(e)[0];
+      if (firstLink) hints.push(firstLink[0] + ' · ' + label(firstLink[1]));
       add({
         ...base,
         key: 'h.' + e.id,
@@ -304,22 +313,40 @@
           key: 'x.' + group.map((x) => x.id).join('.'),
           mode: 'odd',
           ids: group.map((x) => x.id),
-          question: 'Три карточки из одной категории. Какая из другой?',
+          question: 'По рубрикам справочника три карточки из одной категории. Какая из другой?',
           answer: nameOf(outsider),
           options: group.map(nameOf),
           why: 'Общая категория — «' + e.kind + '». ' + nameOf(outsider) + ' — «' + outsider.kind + '».',
         });
       }
-      const edges = related(e);
-      for (const [k, id] of edges) {
-        const targets = edges.filter(([kind]) => kind === k).map(([, target]) => target);
-        const wrong = others.filter((x) => !targets.includes(x.id));
-        const pool = wrong.filter((x) => x.kind === byId[id].kind);
+      const edges = related(e),
+        unavailable = excluded(e);
+      for (const [k, id, proof] of edges) {
+        const [cid, p] = proof[0];
+        const target = byId[id];
+        const wrong = others.filter(
+          (x) =>
+            !unavailable.has(x.id) &&
+            nameOf(x) !== label(id) &&
+            refsById[x.id].some((r) => r.id[0] === cid[0]) &&
+            x.kind !== 'Предметы' &&
+            x.kind !== 'Места' &&
+            x.kind !== 'События' &&
+            x.kind !== 'Народы',
+        );
+        const pool = wrong.filter((x) => x.kind === target.kind);
+        if (wrong.length < 3) continue;
+        const role =
+          { Ребёнок: 'один из детей', Родитель: 'один из родителей', Супруги: 'супруг или супруга' }[k] ||
+          k.toLowerCase();
         add({
           key: ['l', e.id, k, id].join('.'),
           mode: 'link',
           ids: [e.id, id],
-          question: nameOf(e) + ' → ' + k.toLowerCase() + ' → ?',
+          ch: cid,
+          p,
+          proof,
+          question: nameOf(e) + ' → ' + role + ' → ?',
           answer: label(id),
           options: [
             label(id),
@@ -327,29 +354,19 @@
               .slice(0, 3)
               .map(nameOf),
           ],
-          why:
-            nameOf(e) +
-            ' → ' +
-            k.toLowerCase() +
-            ' → ' +
-            label(id) +
-            '. ' +
-            label(id) +
-            ' — ' +
-            byId[id].role +
-            '.',
+          why: nameOf(e) + ' → ' + role + ' → ' + label(id) + '.',
         });
       }
     }
     for (const [a, b, why] of window.PAIRS || [])
-      if (byId[a] && byId[b]) {
+      if (byId[a] && byId[b] && pairInScope(a, b)) {
         for (const id of [a, b])
           add({
             key: ['pair', a, b, id].join('.'),
             mode: 'back',
             pair: true,
             ids: [a, b],
-            question: 'Кто подходит под описание «' + byId[id].role + '»?',
+            question: 'Какая карточка подходит под описание «' + byId[id].role + '»?',
             answer: label(id),
             options: [label(a), label(b)],
             why,
@@ -788,7 +805,16 @@
           const correct = claim ? (claim === q.answer ? 'Правда' : 'Ложь') + ' · ' + q.answer : q.answer;
           if (correct) detail.append(tag('strong', correct));
           detail.append(tag('p', q.why, 'tr-why'));
-          if (q.ch)
+          if (q.proof) {
+            for (const [c, p] of q.proof)
+              detail.append(
+                button(
+                  (c[0] === 'g' ? 'Гейман' : 'Светланов') + ' · ' + chapter(c).title + ' · § ' + p,
+                  () => go('books', c, p),
+                  'tr-back',
+                ),
+              );
+          } else if (q.ch)
             detail.append(
               button(chapter(q.ch).title + ' · § ' + q.p, () => go('books', q.ch, q.p), 'tr-back'),
             );
@@ -919,7 +945,7 @@
           paint();
         } else {
           if (q.hints) {
-            let n = q.hints.length - 1;
+            let n = Math.min(2, q.hints.length);
             const clues = tag('ol', '');
             for (const clue of q.hints.slice(0, n)) clues.append(tag('li', clue));
             const more = button('Ещё подсказка', () => {
@@ -927,7 +953,8 @@
               clues.append(tag('li', q.hints[n++]));
               if (n === q.hints.length) more.remove();
             });
-            answers.append(clues, more);
+            answers.append(clues);
+            if (n < q.hints.length) answers.append(more);
           }
           const target = claim ? (claim === q.answer ? 'Правда' : 'Ложь') : q.answer;
           const lookup = (t) => names[t.toLowerCase()] || people.find((e) => e.role === t)?.id;

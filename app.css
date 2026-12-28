@@ -771,3 +771,352 @@ progress {
     font-size: 30px;
   }
 }
+
+.relGroup {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  display: grid;
+  grid-template-columns: minmax(90px, 27%) 1fr;
+  align-items: baseline;
+  gap: 14px;
+}
+.relGroup h3 {
+  margin: 0;
+  color: var(--muted);
+  font: 500 14px/1.35 system-ui;
+  overflow-wrap: anywhere;
+}
+.relGroup h3 span {
+  font-size: 12px;
+  color: var(--gold);
+  padding-left: 6px;
+}
+.relGroup .chips,
+.pedigreeTools .chips {
+  margin: 0;
+}
+.relGroup .chip {
+  font-weight: 500;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+.relGroup:last-of-type {
+  margin-bottom: 15px;
+}
+.familyLink,
+.proof {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--tint);
+  margin: 14px 0;
+}
+.familyLink .ico:last-child {
+  margin-left: auto;
+}
+summary {
+  cursor: pointer;
+}
+.familyRoot summary {
+  font: 23px var(--serif);
+}
+.familyRoot small {
+  display: inline-block;
+  margin-left: 10px;
+}
+.pedigreeTools {
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.zoom {
+  gap: 2px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+}
+.zoom button {
+  min-width: 40px;
+  padding: 6px 10px;
+  font-size: 19px;
+}
+.zoom [data-zoom='fit'] {
+  font-size: 13px;
+}
+.canvas {
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  overscroll-behavior: auto;
+  scrollbar-color: var(--gold) transparent;
+}
+.treeHint {
+  margin-top: 10px;
+}
+.diagram .node {
+  width: 120px;
+  height: 98px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  box-shadow: 0 2px 6px #10282212;
+  color: var(--ink);
+  font: 16px/1 var(--serif);
+  padding: 3px 4px;
+}
+.diagram .node:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.diagram .node b {
+  font-weight: 500;
+}
+.diagram .node .print,
+.diagram .node .monogram {
+  width: 44px;
+  height: 44px;
+  min-height: 30px;
+  font-size: 17px;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+.diagram .node small {
+  font: 12px/1.05 system-ui;
+  letter-spacing: -0.25px;
+}
+.diagram .node.focus {
+  border: 2px solid #d6ae6e;
+  background: #123d33;
+  color: #fff4db;
+}
+.diagram .node.focus small {
+  color: #eccb8e;
+}
+.diagram .node.focus .monogram {
+  color: #9e742d;
+}
+@media (max-width: 640px) {
+  .relGroup {
+    display: block;
+    padding: 12px 0;
+  }
+  .relGroup h3 {
+    margin-bottom: 7px;
+  }
+  .profile > div {
+    min-width: 0;
+  }
+  .pedigreeTools .chip {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .zoom {
+    margin-left: auto;
+  }
+  .familyRoot {
+    padding: 10px;
+  }
+}
+
+.worldGroups {
+  margin: 18px 0;
+}
+.worldGroups h3 {
+  margin: 0;
+}
+.worldGroup {
+  border-bottom: 1px solid var(--line);
+}
+.worldGroup summary,
+.familyRoot > summary,
+.familyFold > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  padding: 13px 0;
+  color: var(--ink);
+  font-weight: 550;
+}
+:is(.familyRoot, .familyFold, .worldGroup) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.familyRoot, .familyFold, .worldGroup) > summary:before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--gold);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  margin-right: 4px;
+}
+:is(.familyRoot, .familyFold, .worldGroup)[open] > summary:before {
+  transform: rotate(45deg);
+}
+.worldGroup summary span,
+.familyFold summary > small {
+  margin-left: auto;
+  color: var(--muted);
+  font: 13px system-ui;
+}
+.worldGroup .chips {
+  margin: 0 0 15px;
+}
+.toggleGroups {
+  color: var(--accent);
+  font-size: 14px;
+}
+#worldInfo {
+  scroll-margin: 12px;
+}
+#worldInfo .sectionHead {
+  margin-top: 0;
+}
+.familyRoot {
+  padding: 5px 16px;
+  margin: 9px 0;
+}
+.familyRoot > summary .print,
+.familyRoot > summary .monogram,
+.member .print,
+.member .monogram {
+  width: 42px;
+  font-size: 17px;
+  border-radius: 50%;
+  flex: none;
+}
+.familyRoot summary small {
+  display: block;
+  margin: 4px 0 0;
+  font: 13px system-ui;
+}
+.familyRoot .familyFold summary > small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.familyRoot > summary {
+  font: 21px var(--serif);
+}
+.member,
+.familyLine,
+.familyActions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.familyLine {
+  justify-content: space-between;
+  padding: 9px 0 9px 18px;
+}
+.member small {
+  margin: 2px 0;
+  font-size: 12px;
+}
+.familyKids {
+  border-left: 1px solid var(--gold);
+  padding-left: 12px;
+  margin: 7px 0 4px 10px;
+}
+.familyKids .familyKids .familyKids {
+  margin-left: 0;
+  padding-left: 4px;
+}
+.familyKids .familyLine,
+.familyKids .familyFold {
+  border-top: 1px solid var(--line);
+}
+.openMember {
+  padding: 10px;
+}
+.familyLine .member b,
+.familyFold .member b {
+  font: 600 16px var(--serif);
+  overflow-wrap: anywhere;
+}
+.familyActions {
+  margin: 0 0 12px 19px;
+}
+@media (max-width: 600px) {
+  .familyRoot {
+    padding: 3px 11px;
+  }
+  .familyRoot .chip {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  .familyKids .familyKids .member > .monogram,
+  .familyKids .familyKids .member > .print {
+    display: none;
+  }
+  .familyKids .familyKids .familyKids {
+    border-left: 0;
+  }
+  .familyRoot .familyFold summary > small {
+    white-space: normal;
+    flex: none;
+  }
+  .familyRoot .chips {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  main:has(#view) h1:first-child {
+    display: none;
+  }
+  main:has(#view) > .chips {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  main:has(#view) > .chips .chip {
+    font-size: 12px;
+    padding: 4px 1px;
+    min-height: 34px;
+  }
+  .pedigreeTools {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .pedigreeTools .chip {
+    min-height: 34px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  .pedigreeTools .chips {
+    gap: 3px;
+  }
+  .zoom button {
+    padding: 4px;
+    min-width: 29px;
+    font-size: 17px;
+  }
+  .zoom [data-zoom='fit'] {
+    font-size: 11px;
+  }
+  .canvas {
+    max-height: 53dvh;
+  }
+  .switches select {
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .pedigreeTools {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .diagram .node .print,
+  .diagram .node .monogram {
+    width: 34px;
+    height: 34px;
+  }
+  .diagram .node {
+    gap: 2px;
+  }
+}
