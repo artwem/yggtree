@@ -104,12 +104,22 @@ const portraits3 =
   'bor bestla vili ve hoenir jord magni modi thrud ullr urd verdandi skuld sol ran laufey kvasir gerd thrym thjazi hjalprek hjordis grani krimhild guttorm'.split(
     ' ',
   );
+const portraits4 =
+  'buri ask embla mani bergelmir valiloki narvi fulla elli thokk gilling suttung gunnlod baugi ivaldi nidhogg ratatosk heidrun svadilfari jarnsaxa egil roskva fjolnir lingi nidud'.split(
+    ' ',
+  );
 const scenes =
   'asgard midgard vanaheim alfheim jotunheim svartalfheim niflheim muspelheim helheim yggdrasil mjolnir gungnir draupnir skidbladnir gram bifrost huginn fafnir gullinbursti goats brisingamen apples gjallarhorn mimirwell norns'.split(
     ' ',
   );
 const artwork = new Map();
-for (const [sheet, ids] of Object.entries({ faces: portraits, faces2: portraits2, faces3: portraits3, atlas: scenes })) {
+for (const [sheet, ids] of Object.entries({
+  faces: portraits,
+  faces2: portraits2,
+  faces3: portraits3,
+  faces4: portraits4,
+  atlas: scenes,
+})) {
   ids.forEach((id, i) => artwork.set(id, { sheet, i }));
 }
 function sigil(e) {

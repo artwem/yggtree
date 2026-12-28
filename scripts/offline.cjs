@@ -25,6 +25,7 @@ const shell = [
   'assets/faces.webp',
   'assets/faces2.webp',
   'assets/faces3.webp',
+  'assets/faces4.webp',
   'assets/tree.svg',
 ].filter((f) => fs.existsSync(f));
 const hash = crypto.createHash('sha256');
