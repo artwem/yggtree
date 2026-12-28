@@ -12,6 +12,8 @@ const shell = [
   'visual.css',
   'assets/sagas.webp',
   'assets/baldr.webp',
+  ...['ash', 'wall', 'mead', 'apples', 'sword', 'fishing', 'net', 'lights', 'norns', 'duel']
+    .map((name) => 'assets/scene-' + name + '.webp'),
   ...['golos-text', 'literata', 'cormorant-garamond'].flatMap((font) =>
     ['latin', 'cyrillic'].map((subset) => 'assets/' + font + '-' + subset + '.woff2'),
   ),

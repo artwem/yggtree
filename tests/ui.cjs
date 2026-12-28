@@ -320,6 +320,23 @@ const { chromium } = require('playwright'),
       await p.waitForFunction((path) => document.documentElement.dataset.page === path.split('/')[0], page);
       assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), page);
     }
+    await p.evaluate(() => go('tree', 'time'));
+    await p.locator('.timeline .scene').first().waitFor();
+    const pictures = await p.locator('.timeline .painting').evaluateAll(async (plates) => {
+      const urls = new Set(plates.map((el) => el.style.backgroundImage).filter((url) => url.includes('/scene-')));
+      return Promise.all([...urls].map(async (url) => {
+        const img = new Image();
+        img.src = url.slice(5, -2);
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }));
+    });
+    assert.equal(pictures.length, 10);
+    for (const size of pictures) assert.deepEqual(size, [1440, 960]);
+    await p.locator('.scene[data-scene="12"]').first().click();
+    await p.locator('#viewer .painting').waitFor();
+    assert.equal(await p.locator('#pictureTitle').innerText(), 'Тор и Мировой змей');
+    await p.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log(
       'Navigation, layouts, search, edition, strict filter, saved data, offline reload and daily review OK',

@@ -11,6 +11,16 @@ window.visuals = (() => {
     ['g16 s8', 'Связывание Фенрира'],
     ['g44 s22', 'Рагнарёк'],
     ['g33 s19', 'Прощание с Бальдром'],
+    ['g10', 'Иггдрасиль и девять миров', 'ash'],
+    ['g15 s11', 'Возведение стены Асгарда', 'wall'],
+    ['g18 s10', 'Один уносит мёд поэзии', 'mead'],
+    ['g23 s12', 'Яблоки Идунн', 'apples'],
+    ['g29', 'Фрейр отдаёт меч Скирниру', 'sword'],
+    ['g32 s17', 'Тор и Мировой змей', 'fishing'],
+    ['g40 s21', 'Локи ускользает из сети', 'net'],
+    ['s4', 'Суль и Мани', 'lights'],
+    ['s6', 'Норны у источника Урд', 'norns'],
+    ['s15', 'Поединок Тора и Грунгнира', 'duel'],
   ];
   function scene(c) {
     const n = scenes.findIndex(([ids]) => ids.split(' ').includes(c.id));
@@ -18,6 +28,8 @@ window.visuals = (() => {
     return `<button class="scene" data-scene="${n}" aria-label="Увеличить · ${scenes[n][1]}">${painting(n)}</button>`;
   }
   function painting(n) {
+    const file = scenes[n][2];
+    if (file) return `<span class="painting" style="background:url(assets/scene-${file}.webp) center/cover"></span>`;
     if (n === 6) return '<span class="painting farewell"></span>';
     return `<span class="painting" style="background-position:${(n % 2) * 100}% ${Math.floor(n / 2) * 50}%"></span>`;
   }
