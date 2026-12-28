@@ -120,6 +120,22 @@ const scenes3 =
   'vigrid laerad zealand elivagar gjoll var hugi nanna lofn fimafeng hlidskjalf mistletoe gleipnir shoe bowl geirrod hyrrokkin vadi audhumla modgud rannet naglfar hringhorni garm fimbulwinter'.split(
     ' ',
   );
+const scenes4 =
+  'breidablik idavoll noatun hnitbjorg stonehills barri lyngvi franang muspelsons forseti rind eir vor sjofn syn saga hlin gna gefjon thrudgelmir bolthorn farbauti grid gymir aurboda'.split(
+    ' ',
+  );
+const scenes5 =
+  'beli logi hrym grimir mokkurkalfi skoll hati geri freki saehrimnir gullfaxi lit alvis har jafnhar thridi mundilfari glen vala groa aurvandil eldir lif lifthrasir sigi'.split(
+    ' ',
+  );
+const scenes6 =
+  'skadiman bredi rerir ljod borghild roar svinta gilimi alf hreidmar otr agnar hjalmgunnar glaumvor kostbera vingi slagfid egilarcher mime bodvild amiliag hundings huns varni gnita'.split(
+    ' ',
+  );
+const scenes7 =
+  'hofud freysword leding dromi odrerir bodn son rati cauldron flamesword hunger thirst bed mimung hindarfjall rhine mon kalleva grensund wolfdale nordri sudri vestri austri gridstaff'.split(
+    ' ',
+  );
 const artwork = new Map();
 for (const [sheet, ids] of Object.entries({
   faces: portraits,
@@ -129,6 +145,10 @@ for (const [sheet, ids] of Object.entries({
   atlas: scenes,
   atlas2: scenes2,
   atlas3: scenes3,
+  atlas4: scenes4,
+  atlas5: scenes5,
+  atlas6: scenes6,
+  atlas7: scenes7,
 })) {
   ids.forEach((id, i) => artwork.set(id, { sheet, i }));
 }
