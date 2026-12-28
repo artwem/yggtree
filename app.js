@@ -112,6 +112,10 @@ const scenes =
   'asgard midgard vanaheim alfheim jotunheim svartalfheim niflheim muspelheim helheim yggdrasil mjolnir gungnir draupnir skidbladnir gram bifrost huginn fafnir gullinbursti goats brisingamen apples gjallarhorn mimirwell norns'.split(
     ' ',
   );
+const scenes2 =
+  'valhalla urdwell hvergelmir utgard gautland aesir vanir jotnar elves dwarves megingjord mead andvaranaut falcon hair valkyries einherjar volsungs gjukings ivaldisons fjalar galar gylfi ginnungagap ragnarok'.split(
+    ' ',
+  );
 const artwork = new Map();
 for (const [sheet, ids] of Object.entries({
   faces: portraits,
@@ -119,6 +123,7 @@ for (const [sheet, ids] of Object.entries({
   faces3: portraits3,
   faces4: portraits4,
   atlas: scenes,
+  atlas2: scenes2,
 })) {
   ids.forEach((id, i) => artwork.set(id, { sheet, i }));
 }

@@ -1,5 +1,5 @@
-const VERSION='yggtree-c02d5062733d29';
-const SHELL=["index.html","manifest.webmanifest","app.css","study.css","books.css","app.js","tree.js","study.js","books.js","data.js","books-data.js","refs.js","gaiman.js","svetlanov.js","gaiman-extra.js","svetlanov-extra.js","assets/192.png","assets/512.png","assets/forest.webp","assets/atlas.webp","assets/faces.webp","assets/faces2.webp","assets/faces3.webp","assets/faces4.webp","assets/tree.svg"];
+const VERSION='yggtree-e5bdfb85af8b44';
+const SHELL=["index.html","manifest.webmanifest","app.css","study.css","books.css","app.js","tree.js","study.js","books.js","data.js","books-data.js","refs.js","gaiman.js","svetlanov.js","gaiman-extra.js","svetlanov-extra.js","assets/192.png","assets/512.png","assets/forest.webp","assets/atlas.webp","assets/atlas2.webp","assets/faces.webp","assets/faces2.webp","assets/faces3.webp","assets/faces4.webp","assets/tree.svg"];
 const base=self.registration.scope;
 const urls=SHELL.map(path=>new URL(path,base).href);
 self.addEventListener('install',event=>event.waitUntil((async()=>{

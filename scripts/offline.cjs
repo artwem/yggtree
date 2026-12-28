@@ -22,6 +22,7 @@ const shell = [
   'assets/512.png',
   'assets/forest.webp',
   'assets/atlas.webp',
+  'assets/atlas2.webp',
   'assets/faces.webp',
   'assets/faces2.webp',
   'assets/faces3.webp',
