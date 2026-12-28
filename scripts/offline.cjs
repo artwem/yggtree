@@ -1,9 +1,41 @@
 // Run before publishing. Only these files belong to the offline application.
-const fs=require('node:fs'),crypto=require('node:crypto');
-const shell=['index.html','manifest.webmanifest','app.css','study.css','books.css','app.js','tree.js','study.js','books.js','data.js','books-data.js','refs.js','gaiman.js','svetlanov.js','gaiman-extra.js','svetlanov-extra.js','assets/192.png','assets/512.png','assets/forest.webp','assets/atlas.webp','assets/faces.webp','assets/tree.svg'].filter(f=>fs.existsSync(f));
-const hash=crypto.createHash('sha256');
-for(const file of shell)hash.update(fs.readFileSync(file));
-const src=fs.readFileSync('scripts/worker.txt','utf8');
+const fs = require('node:fs'),
+  crypto = require('node:crypto');
+const shell = [
+  'index.html',
+  'manifest.webmanifest',
+  'app.css',
+  'study.css',
+  'books.css',
+  'app.js',
+  'tree.js',
+  'study.js',
+  'books.js',
+  'data.js',
+  'books-data.js',
+  'refs.js',
+  'gaiman.js',
+  'svetlanov.js',
+  'gaiman-extra.js',
+  'svetlanov-extra.js',
+  'assets/192.png',
+  'assets/512.png',
+  'assets/forest.webp',
+  'assets/atlas.webp',
+  'assets/faces.webp',
+  'assets/tree.svg',
+].filter((f) => fs.existsSync(f));
+const hash = crypto.createHash('sha256');
+for (const file of shell) hash.update(fs.readFileSync(file));
+const src = fs.readFileSync('scripts/worker.txt', 'utf8');
 hash.update(src);
-fs.writeFileSync('sw.js',"const VERSION='yggtree-"+hash.digest('hex').slice(0,14)+"';\nconst SHELL="+JSON.stringify(shell)+";\n"+src);
-console.log(shell.length,'offline assets');
+fs.writeFileSync(
+  'sw.js',
+  "const VERSION='yggtree-" +
+    hash.digest('hex').slice(0, 14) +
+    "';\nconst SHELL=" +
+    JSON.stringify(shell) +
+    ';\n' +
+    src,
+);
+console.log(shell.length, 'offline assets');
