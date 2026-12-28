@@ -231,7 +231,7 @@
           .sort((a, b) => a[1].p - b[1].p)
       : [];
     return `<div class="row">${button(query ? '← К результатам' : '← Книги', 'back', 'chip')}<small>${authors[c.book]} · ${at + 1} / ${index.length}</small></div>
-      <h1>${chapterTitle(c)}</h1>${passage}
+      <h1>${chapterTitle(c)}</h1>${!p && window.visuals ? visuals.scene(c) : ''}${passage}
       <div class="row">${readButton(c)}${button('Прочитано до этой главы', 'until:' + c.id, 'chip')}${allowed ? button('Тренировка', 'study:' + c.id, 'btn primary') : ''}</div>
       ${
         allowed

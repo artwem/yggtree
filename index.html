@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="books.css" />
     <link rel="stylesheet" href="study.css" />
+    <link rel="stylesheet" href="visual.css" />
   </head>
   <body>
     <header>
@@ -26,14 +27,16 @@
             <option value="g">Гейман</option>
             <option value="s">Светланов</option>
           </select>
+          <button id="focusMode" hidden></button>
           <a href="#saved" data-icon="star" aria-label="Избранное"></a
           ><button id="theme" aria-label="Сменить тему"></button
           ><a href="#settings" data-icon="tune" aria-label="Настройки"></a>
         </div>
       </div>
     </header>
-    <main id="root" class="wrap"></main>
     <nav id="nav" aria-label="Основное меню"></nav>
+    <main id="root" class="wrap"></main>
+    <dialog id="viewer" aria-labelledby="pictureTitle"></dialog>
     <div id="toast" role="status"></div>
     <script src="data.js"></script>
     <script src="books-data.js"></script>
@@ -45,6 +48,7 @@
     <script src="books.js"></script>
     <script src="study.js"></script>
     <script src="tree.js"></script>
+    <script src="visual.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -1,6 +1,9 @@
 {
   "name": "YGGTREE · Скандинавская мифология",
   "short_name": "YGGTREE",
+  "id": "./",
+  "lang": "ru",
+  "description": "Иллюстрированный атлас скандинавской мифологии с книгами и тренировками",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

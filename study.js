@@ -626,10 +626,13 @@
             box.append(facts);
           }
         }
+        const attempted = pool.filter((q) => practice(q)?.tries).length;
+        const learned = pool.filter((q) => practice(q)?.stage >= 3).length;
         list.append(
           choice(
             title,
-            (s.routes[i] ? '✓ Пройден · ' : '') + story.length + ' гл. · ' + pool.length + ' заданий',
+            story.length + ' гл. · Заданий: ' + pool.length +
+              (attempted ? ' · Попробовано: ' + attempted + ' · Освоено: ' + learned : ''),
             detail,
           ),
         );
@@ -673,7 +676,7 @@
           'Заниматься три дня подряд',
           Object.keys(s.days).some((d) => s.days[d - 1] && s.days[d - 2]),
         ],
-        ['Следопыт', 'Пройти маршрут', Object.keys(s.routes).length],
+        ['Следопыт', 'Завершить раунд в маршруте', Object.keys(s.routes).length],
         ['Мастер испытаний', 'Попробовать восемь форматов', Object.keys(formats).every((k) => s.modes[k])],
         ['Память ворона', 'Выучить 25 заданий', stats.learned >= 25 || s.record >= 25],
       ];

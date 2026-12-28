@@ -272,6 +272,16 @@ small,
 .hero .btn:hover {
   background: #ffe5b6;
 }
+.hero.welcome {
+  background-image: linear-gradient(90deg, #102822, #10282299), url(assets/forest.webp);
+}
+.hero.welcome :is(h1, p) {
+  max-width: 32rem;
+}
+.welcome + .panel {
+  display: block;
+  margin-top: 16px;
+}
 .sectionHead {
   justify-content: space-between;
   margin: 30px 0 17px;
@@ -1074,8 +1084,11 @@ summary {
   }
   main:has(#view) > .chips .chip {
     font-size: 12px;
-    padding: 4px 1px;
-    min-height: 34px;
+    padding: 6px 2px;
+    min-height: 52px;
+    flex-direction: column;
+    gap: 3px;
+    border-radius: 12px;
   }
   .pedigreeTools {
     flex-wrap: nowrap;

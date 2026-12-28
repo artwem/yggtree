@@ -5,7 +5,7 @@ const { chromium } = require('playwright'),
   const server = require('node:http').createServer((req, res) => {
     let file = req.url.split('?')[0].replace(/^\/yggtree\//, '') || 'index.html';
     if (
-      !/^(?:assets\/)?[a-z0-9-]+\.(?:html|css|js|webp|svg|png|webmanifest)$/.test(file) ||
+      !/^(?:assets\/)?[a-z0-9-]+\.(?:html|css|js|webp|svg|png|webmanifest|woff2)$/.test(file) ||
       !fs.existsSync(file)
     ) {
       res.writeHead(404);
@@ -17,6 +17,7 @@ const { chromium } = require('playwright'),
       css: 'text/css',
       html: 'text/html',
       webmanifest: 'application/manifest+json',
+      woff2: 'font/woff2',
       svg: 'image/svg+xml',
     };
     const ext = file.split('.').pop();
@@ -34,6 +35,30 @@ const { chromium } = require('playwright'),
     });
     await p.goto(process.env.YGG_URL || 'http://127.0.0.1:' + server.address().port + '/yggtree/');
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    const reader = await b.newPage({ viewport: { width: 320, height: 740 } });
+    await reader.goto(p.url());
+    assert.equal(await reader.locator('.dailyFact').count(), 0);
+    assert(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await reader.locator('#startReading').click();
+    await reader.locator('[data-book-action="read:g16"]').waitFor();
+    await reader.locator('.brand').click();
+    await reader.locator('.welcome a[href="#books"]').click();
+    await reader.locator('[data-book-action="read:g16"]').click();
+    await reader.locator('.brand').click();
+    await reader.waitForURL('**/#home');
+    await reader.reload();
+    await reader.locator('.dailyFact[href^="#facts/g16-"]').waitFor();
+    assert.equal(await reader.evaluate(() => S.safe), 2);
+    await reader.evaluate(() => go('tree', 'time'));
+    await reader.locator('.scene[data-scene="4"]').waitFor();
+    assert.equal(await reader.locator('.scene').count(), 1);
+    await reader.locator('.scene').click();
+    await reader.locator('#viewer .painting').waitFor();
+    await reader.keyboard.press('Escape');
+    await reader.close();
+    await p.locator('#openAtlas').click();
+    await p.reload();
+    await p.locator('.dailyFact').waitFor();
     await p.screenshot({ path: 'work/home.png' });
     console.log(
       await p.evaluate(() => [
@@ -204,6 +229,63 @@ const { chromium } = require('playwright'),
       await p.locator('.bk-focus').waitFor();
     }
 
+    await p.evaluate(() => go('study', 'routes'));
+    await p.locator('.tr-choice').first().click();
+    await p.getByText('Начать тренировку', { exact: true }).click();
+    for (let i = 0; i < 10; i++) {
+      await p.getByText('Не помню', { exact: true }).click();
+      await p.getByText(i === 9 ? 'Итоги' : 'Далее', { exact: true }).click();
+    }
+    await p.getByText(/Верно 0 из 10/).waitFor();
+    await p.reload();
+    const route = await p.locator('.tr-choice').first().innerText();
+    assert.match(route, /Попробовано: \d+ · Освоено: 0/);
+    assert.doesNotMatch(route, /Пройден/);
+    await p.setViewportSize({ width: 320, height: 780 });
+    await p.locator('[href="#settings"]').click();
+    await p.selectOption('[name=theme]', 'dark');
+    await p.selectOption('[name=size]', 'extra');
+    await p.selectOption('[name=motion]', 'off');
+    await p.reload();
+    await p.locator('html.dark[data-size=extra][data-motion=off]').waitFor();
+    await p.getByText('Атлас готов к работе офлайн').waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    assert(await p.evaluate(() => document.fonts.check('16px Literata', 'Один')));
+    await p.locator('#nav a[href="#people"]').click();
+    await p.locator('[data-view=gallery]').click();
+    await p.reload();
+    await p.locator('[data-layout=gallery] .entry').first().click();
+    await p.locator('#viewer .stage .print').waitFor();
+    await p.keyboard.press('ArrowRight');
+    assert.match(await p.locator('#counter').innerText(), /^2 \/ /);
+    await p.locator('[data-plus]').click();
+    assert.equal(await p.locator('[data-reset]').innerText(), '140%');
+    await p.locator('#favorite button').click();
+    await p.locator('#openEntry').click();
+    await p.locator('.profile').waitFor();
+    assert.equal(await p.locator('#root .star').getAttribute('aria-pressed'), 'true');
+    await p.locator('#focusMode').click();
+    assert(!(await p.locator('#nav').isVisible()));
+    await p.keyboard.press('Escape');
+    assert(await p.locator('#nav').isVisible());
+    await p.evaluate(() => go('tree', 'worlds', 'midgard'));
+    await p.locator('.mapControls button').last().click();
+    assert(await p.locator('.mapFrame').evaluate((el) => el.scrollWidth > el.clientWidth));
+    await p.locator('.mapControls button').nth(1).click();
+    for (const page of [
+      'home',
+      'people',
+      'books/g33',
+      'tree/time',
+      'tree/worlds/asgard',
+      'settings',
+      'study',
+    ]) {
+      await p.evaluate((path) => go(...path.split('/')), page);
+      await p.waitForURL('**/#' + page);
+      await p.waitForFunction((path) => document.documentElement.dataset.page === path.split('/')[0], page);
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), page);
+    }
     assert.deepEqual(errors, []);
     console.log(
       'Navigation, layouts, search, edition, strict filter, saved data, offline reload and daily review OK',

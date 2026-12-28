@@ -12,7 +12,8 @@ const defaults = {
   theme: 'auto',
   factStars: [],
 };
-window.S = { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') };
+const savedState = localStorage.getItem(key);
+window.S = { ...defaults, chooseReadingMode: !savedState, ...JSON.parse(savedState || '{}') };
 function save() {
   try {
     localStorage.setItem(key, JSON.stringify(S));
@@ -32,6 +33,11 @@ function notify(text) {
   notify.t = setTimeout(() => ($('#toast').textContent = ''), 3000);
 }
 const paths = {
+  link: 'M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M10 7l3-3a4 4 0 0 1 6 6l-2 2',
+  expand: 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
+  compass: 'M12 2a10 10 0 1 0 .01 0M16 8l-3 5-5 3 3-5zM12 2v3m0 14v3M2 12h3m14 0h3',
+  shield: 'M12 2 3 6v5q1 7 9 11 8-4 9-11V6zM12 6v11m-3-7 3-2 3 2',
+  hourglass: 'M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4',
   star: 'M12 2l3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z',
   moon: 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',
   sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
@@ -309,6 +315,31 @@ function heading(title, href, label = 'Все') {
   );
 }
 function home() {
+  if (S.chooseReadingMode && !S.safe) {
+    root.innerHTML =
+      '<section class="hero welcome"><h1>Читаете книгу?</h1>' +
+      '<p>Отметьте прочитанные главы, чтобы скрыть будущие события. Загружать книгу необязательно.</p>' +
+      '<button class="btn" id="startReading">Читать без спойлеров</button></section>' +
+      '<button class="panel" id="openAtlas">Открыть атлас без ограничений →</button>';
+    function chooseMode(safe) {
+      S.safe = safe;
+      S.chooseReadingMode = false;
+      save();
+      if (safe) go('books');
+      else home();
+    }
+    $('#startReading').onclick = () => chooseMode(2);
+    $('#openAtlas').onclick = () => chooseMode(0);
+    return;
+  }
+  if (S.safe && !CHAPTERS.some(visible)) {
+    root.innerHTML =
+      '<section class="hero welcome"><h1>Что вы уже прочитали?</h1>' +
+      '<p>Отметьте главы выбранной книги, чтобы открыть факты и тренировки.</p>' +
+      '<a class="btn" href="#books">Выбрать главы</a></section>' +
+      '<a class="panel" href="#settings">Настроить защиту от спойлеров →</a>';
+    return;
+  }
   let stats = studyStats(),
     ids = [...new Set([...S.recent, ...portraits, ...DATA.map((e) => e.id)])]
       .filter((i) => db[i] && eligible(db[i]))
@@ -344,7 +375,7 @@ function home() {
         '</small></a>'
       : '') +
     '<a class="panel" href="#study/stats"><div class="over">' +
-    icon('tree') +
+    icon('shield') +
     ' Мой прогресс</div><h2>' +
     esc(stats.rank) +
     '</h2><p>Освоено · ' +
@@ -370,8 +401,9 @@ function directory() {
     ['', ...new Set(DATA.map((e) => e.kind))]
       .map((k) => '<button class="chip" data-kind="' + k + '">' + (k || 'Все') + '</button>')
       .join('') +
-    '</div><section id="results"></section>';
+    '</div>' + visuals.views() + '<section id="results"></section>';
   lookup(false);
+  visuals.directory();
 }
 
 window.PAIRS = [
@@ -682,7 +714,8 @@ function person(id, tab) {
     ' Назад</button>' +
     star('stars', id) +
     '</div><div class="profile"><aside>' +
-    art(e) +
+    '<button class="portraitZoom" aria-label="Увеличить портрет" data-picture="' + id + '">' +
+    art(e) + icon('expand') + '</button>' +
     '<p class="over">' +
     esc(e.kind) +
     '</p><h1>' +
@@ -737,7 +770,7 @@ function person(id, tab) {
 }
 function settings() {
   root.innerHTML =
-    '<h1>Настройки</h1><section class="panel"><h2>Спойлеры</h2>' +
+    '<h1>Настройки</h1><section id="appearance" class="panel"></section><section class="panel"><h2>Спойлеры</h2>' +
     ['Без ограничений', 'Без спойлеров в фактах и тренировках', 'Строгий режим']
       .map(
         (t, i) =>
@@ -751,10 +784,12 @@ function settings() {
       )
       .join('') +
     '<p class="muted">Строгий режим также скрывает описания, связи и события вне прочитанных глав. Отметьте их в разделе «Книги».</p></section><section class="panel"><h2>Перенос на другое устройство</h2><p>Копия содержит настройки, прогресс, закладки и избранное. EPUB нужно загрузить отдельно.</p><div class="chips"><button class="btn primary" id="dump">Скачать JSON</button><label class="btn">Восстановить<input hidden type="file" accept=".json" id="restore"></label></div></section><p class="muted">Данные хранятся в этом браузере. При очистке они могут исчезнуть.</p><a href="https://github.com/artwem/yggtree" target="_blank" rel="noopener">YGGTREE на GitHub ↗</a>';
+  visuals.settings();
   document.querySelectorAll('[name=safe]').forEach(
     (x) =>
       (x.onchange = () => {
         S.safe = Number(x.value);
+        S.chooseReadingMode = false;
         save();
         notify('Настройки сохранены');
       }),
@@ -820,6 +855,8 @@ function paint() {
   let dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
   $('#theme').innerHTML = icon(dark ? 'sun' : 'moon');
+  if ($('#appearance select[name=theme]')) $('#appearance select[name=theme]').value = S.theme;
+  document.querySelector('meta[name=theme-color]').content = dark ? '#101918' : '#f8f6ee';
 }
 $('#theme').onclick = () => {
   S.theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -873,9 +910,11 @@ function render() {
   else if (page === 'tree') renderTree(root, id, extra);
   else if (page === 'study') renderStudy(root, id, extra);
   else (({ settings, person, people: directory, facts, __proto__: null })[page] || home)(id, extra);
+  visuals.screen(page, id, extra);
   window.scrollTo(0, history.state?.scroll || 0);
 }
 document.addEventListener('keydown', (e) => {
+  if ($('#viewer').open) return;
   if (e.key === '/' && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
     e.preventDefault();
     if (!$('#query')) {
@@ -901,7 +940,7 @@ addEventListener('hashchange', () => {
   render();
 });
 history.replaceState({ ...history.state, ready: true }, '');
-paint();
+visuals.init();
 render();
 if ('serviceWorker' in navigator && window.isSecureContext)
   navigator.serviceWorker

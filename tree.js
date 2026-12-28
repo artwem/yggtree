@@ -224,7 +224,8 @@ function renderTree(root, mode = 'family', id) {
     Object.entries(modes)
       .map(
         ([m, t]) =>
-          '<a href="#tree/' + m + '" class="chip ' + (mode === m ? 'active' : '') + '">' + t + '</a>',
+          '<a href="#tree/' + m + '" class="chip ' + (mode === m ? 'active' : '') + '">' +
+          icon(({family:'people',branches:'tree',graph:'tree',worlds:'compass',path:'link',time:'hourglass'})[m]) + t + '</a>',
       )
       .join('') +
     '</div><div id="view"></div>';
@@ -340,7 +341,7 @@ function renderTree(root, mode = 'family', id) {
                 list
                   .map(
                     (c) =>
-                      '<li><a href="#books/' +
+                      '<li>' + visuals.scene(c) + '<a href="#books/' +
                       c.id +
                       '"><b>' +
                       esc(c.title) +

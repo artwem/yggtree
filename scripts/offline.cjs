@@ -8,6 +8,13 @@ const shell = [
   'study.css',
   'books.css',
   'app.js',
+  'visual.js',
+  'visual.css',
+  'assets/sagas.webp',
+  'assets/baldr.webp',
+  ...['golos-text', 'literata', 'cormorant-garamond'].flatMap((font) =>
+    ['latin', 'cyrillic'].map((subset) => 'assets/' + font + '-' + subset + '.woff2'),
+  ),
   'tree.js',
   'study.js',
   'books.js',
@@ -33,7 +40,7 @@ const shell = [
   'assets/faces3.webp',
   'assets/faces4.webp',
   'assets/tree.svg',
-].filter((f) => fs.existsSync(f));
+];
 const hash = crypto.createHash('sha256');
 for (const file of shell) hash.update(fs.readFileSync(file));
 const src = fs.readFileSync('scripts/worker.txt', 'utf8');
