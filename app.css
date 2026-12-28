@@ -3,7 +3,7 @@
 }
 :root {
   --ink: #172e29;
-  --muted: #626c62;
+  --muted: #505d54;
   --paper: #f8f6ee;
   --card: #fffdf6;
   --line: #dbd9ca;
@@ -15,7 +15,7 @@
 }
 .dark {
   --ink: #f1edde;
-  --muted: #b3beb3;
+  --muted: #c3cec4;
   --paper: #101918;
   --card: #172522;
   --line: #354842;
@@ -94,6 +94,10 @@ select,
   background: var(--card);
   max-width: 100%;
 }
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 input[type='radio'],
 input[type='checkbox'] {
   accent-color: var(--accent);
@@ -108,7 +112,7 @@ input[type='checkbox'] {
   min-height: 43px;
   font-weight: 550;
   font-size: 15px;
-  transition: background 0.18s;
+  transition: border-color 0.18s;
 }
 .btn:hover,
 .chip:hover {
@@ -827,13 +831,6 @@ progress {
 summary {
   cursor: pointer;
 }
-.familyRoot summary {
-  font: 23px var(--serif);
-}
-.familyRoot small {
-  display: inline-block;
-  margin-left: 10px;
-}
 .pedigreeTools {
   gap: 7px;
   flex-wrap: wrap;
@@ -864,24 +861,22 @@ summary {
   margin-top: 10px;
 }
 .diagram .node {
-  width: 120px;
-  height: 98px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   box-shadow: 0 2px 6px #10282212;
   color: var(--ink);
-  font: 16px/1 var(--serif);
-  padding: 3px 4px;
+  font: 1rem/1.2 Golos, system-ui, sans-serif;
+  padding: 5px;
 }
 .diagram .node:hover {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--gold);
 }
 .diagram .node b {
-  font-weight: 500;
+  font-weight: 600;
 }
 .diagram .node .print,
 .diagram .node .monogram {
@@ -893,8 +888,7 @@ summary {
   aspect-ratio: 1;
 }
 .diagram .node small {
-  font: 12px/1.05 system-ui;
-  letter-spacing: -0.25px;
+  font: .875rem/1.25 Golos, system-ui, sans-serif;
 }
 .diagram .node.focus {
   border: 2px solid #d6ae6e;
@@ -1001,14 +995,19 @@ summary {
 .familyRoot summary small {
   display: block;
   margin: 4px 0 0;
-  font: 13px system-ui;
+  font: .875rem/1.4 Golos, system-ui, sans-serif;
 }
 .familyRoot .familyFold summary > small {
   margin-left: auto;
   white-space: nowrap;
+  align-self: flex-start;
 }
 .familyRoot > summary {
-  font: 21px var(--serif);
+  font: 650 1.45rem/1.2 var(--serif);
+}
+.familyRoot .member {
+  min-width: 0;
+  line-height: 1.3;
 }
 .member,
 .familyLine,
@@ -1022,8 +1021,9 @@ summary {
   padding: 9px 0 9px 18px;
 }
 .member small {
-  margin: 2px 0;
-  font-size: 12px;
+  display: block;
+  margin: 4px 0 0;
+  font: .875rem/1.4 Golos, system-ui, sans-serif;
 }
 .familyKids {
   border-left: 1px solid var(--gold);
@@ -1043,7 +1043,7 @@ summary {
 }
 .familyLine .member b,
 .familyFold .member b {
-  font: 600 16px var(--serif);
+  font: 600 1rem/1.3 Golos, system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
 .familyActions {

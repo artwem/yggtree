@@ -559,11 +559,12 @@ function renderTree(root, mode = 'family', id) {
 // Grow two ordered trees from a shared centre. Each subtree owns its full horizontal
 // span, so siblings stay on one row and a connector never crosses another family.
 function drawPedigree(host, id, index, start = 'both') {
-  const compact = host.clientWidth <= 540,
-    width = 120,
-    height = compact ? 80 : 98,
-    stepX = 132,
-    stepY = compact ? 102 : 132;
+  // Keep the SVG connectors and cards in the same coordinate system as text grows.
+  const unit = parseFloat(getComputedStyle(document.documentElement).fontSize),
+    width = Math.ceil(9.25 * unit),
+    height = Math.ceil(7.5 * unit),
+    stepX = width + 16,
+    stepY = height + 32;
   const get = (i, label) =>
     (index.records.get(i) || []).filter(([k, a]) => k === label && eligible(db[a])).map((r) => r[1]);
   const up = 'Родитель',
@@ -652,7 +653,9 @@ function drawPedigree(host, id, index, start = 'both') {
             item.id +
             '" data-generation="' +
             gen +
-            '" style="height:' +
+            '" style="width:' +
+            width +
+            'px;height:' +
             height +
             'px;left:' +
             (x - width / 2) +
@@ -720,11 +723,8 @@ function drawPedigree(host, id, index, start = 'both') {
       'Поколений · ' +
       rows +
       '. Нажмите на родственника, чтобы построить его древо.' +
-      (nodes.some((n) => n.includes('<small>и ')) ? ' Знак «+» указывает второго родителя.' : '');
-    zoom(
-      Math.max(0.82, Math.min(1, wrap.clientWidth / W, compact ? (window.innerHeight * 0.53) / H : 1)),
-      true,
-    );
+      (nodes.some((n) => n.includes('<small>+ ')) ? ' Знак «+» указывает второго родителя.' : '');
+    zoom(1, true);
   }
   function zoom(n, center = false, anchor) {
     const px = anchor?.[0] ?? wrap.clientWidth / 2,
@@ -736,7 +736,7 @@ function drawPedigree(host, id, index, start = 'both') {
     wrap.querySelector('.bounds').style.cssText = 'width:' + W * scale + 'px;height:' + H * scale + 'px';
     wrap.scrollLeft = x * scale - (center ? wrap.clientWidth / 2 : px);
     wrap.scrollTop = y * scale - (center ? wrap.clientHeight / 2 : py);
-    host.querySelector('[data-zoom=fit]').textContent = scale < 0.75 ? 'В центр' : 'Целиком';
+    host.querySelector('[data-zoom=fit]').textContent = scale < 1 ? '100%' : 'Целиком';
   }
   for (const btn of host.querySelectorAll('[data-dir]'))
     btn.onclick = () => {
@@ -746,7 +746,7 @@ function drawPedigree(host, id, index, start = 'both') {
   host.querySelector('[data-zoom=minus]').onclick = () => zoom(scale / 1.22);
   host.querySelector('[data-zoom=plus]').onclick = () => zoom(scale * 1.22);
   host.querySelector('[data-zoom=fit]').onclick = () =>
-    zoom(scale < 0.75 ? 1 : Math.min(1, wrap.clientWidth / W, (window.innerHeight * 0.6) / H), true);
+    zoom(scale < 1 ? 1 : Math.min(1, wrap.clientWidth / W, wrap.clientHeight / H), true);
   let startDistance = 0,
     base = 1;
   const dist = (e) =>

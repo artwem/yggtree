@@ -896,7 +896,7 @@ body:has(#viewer[open]) {
 :root:not([data-size='normal']) :is(.entry b, .portraits b, .bk-summary, .bk-link, .tr-question) {
   font-size: 1.12rem;
 }
-:root:not([data-size='normal']) :is(.chip, .btn, .muted, small) {
+:root:not([data-size='normal']) :is(.chip, .btn, .muted, small:not(.node small)) {
   font-size: 0.91rem;
 }
 :root:not([data-size='normal']) .hero .btn {

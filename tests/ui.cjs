@@ -272,6 +272,40 @@ const { chromium } = require('playwright'),
     await p.locator('.mapControls button').last().click();
     assert(await p.locator('.mapFrame').evaluate((el) => el.scrollWidth > el.clientWidth));
     await p.locator('.mapControls button').nth(1).click();
+    await p.evaluate(() => go('tree', 'graph'));
+    await p.locator('.familyRoot').first().waitFor();
+    await p.locator('.familyRoot').evaluateAll((roots) => roots.forEach((root) => (root.open = true)));
+    await p.waitForFunction(() =>
+      [...document.querySelectorAll('.familyRoot')].every((root) =>
+        root.querySelector('[data-layout=chart]'),
+      ),
+    );
+    await p.locator('[data-layout=chart]').evaluateAll((buttons) => buttons.forEach((b) => b.click()));
+    const nodes = p.locator('.familyChart .node');
+    assert((await nodes.count()) > 0);
+    const clipped = await nodes.evaluateAll((items) =>
+      items
+        .filter((node) => {
+          const box = node.getBoundingClientRect();
+          return [...node.querySelectorAll('b, small')].some((label) => {
+            const r = label.getBoundingClientRect();
+            return (
+              r.height < 14 ||
+              r.top < box.top ||
+              r.bottom > box.bottom ||
+              r.left < box.left ||
+              r.right > box.right
+            );
+          });
+        })
+        .map((node) => node.innerText),
+    );
+    assert.deepEqual(clipped, []);
+    const fit = p.locator('.familyChart [data-zoom=fit]').first();
+    await fit.click();
+    assert.equal(await fit.innerText(), '100%');
+    await fit.click();
+    assert.equal(await fit.innerText(), 'Целиком');
     for (const page of [
       'home',
       'people',
