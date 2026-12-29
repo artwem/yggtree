@@ -37,6 +37,7 @@ const { chromium } = require('playwright'),
     });
     await p.goto(process.env.YGG_URL || 'http://127.0.0.1:' + server.address().port + '/yggtree/');
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+    await testTreeSwitch(b, p.url());
     await testAtlas(b, p.url(), errors, shots);
     await testEvents(b, p.url(), errors, shots);
     await testDiscovery(b, p.url(), errors, shots);
@@ -408,6 +409,22 @@ const { chromium } = require('playwright'),
   console.error(e);
   process.exitCode = 1;
 });
+
+async function testTreeSwitch(browser, url) {
+  const p = await browser.newPage();
+  await p.goto(url + '#tree');
+  await p.evaluate(() => document.fonts.ready);
+  // A small mouse movement inside the same tab should still activate it.
+  const tab = p.locator('#root > .chips a[href="#tree/close"]');
+  const { x, y, width, height } = await tab.boundingBox();
+  await p.mouse.move(x + width / 2, y + height / 2);
+  await p.mouse.down();
+  await p.mouse.move(x + width / 2 + 6, y + height / 2, { steps: 4 });
+  await p.mouse.up();
+  await p.locator('#nearby').waitFor({ timeout: 2000 });
+  assert(await tab.evaluate(a => a.classList.contains('active')));
+  await p.close();
+}
 
 async function testPedigree(browser, url, errors) {
   const p = await browser.newPage({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });

@@ -224,7 +224,7 @@ function renderTree(root, mode = 'family', id) {
     Object.entries(modes)
       .map(
         ([m, t]) =>
-          '<a href="#tree/' + m + '" class="chip ' + (mode === m ? 'active' : '') + '">' +
+          '<a href="#tree/' + m + '" draggable="false" class="chip ' + (mode === m ? 'active' : '') + '">' +
           icon(({family:'people',close:'people',branches:'tree',graph:'tree',worlds:'compass',path:'link'})[m]) + t + '</a>',
       )
       .join('') +
