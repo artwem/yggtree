@@ -203,11 +203,6 @@ small,
   height: 44px;
   color: var(--ink);
 }
-.tools select {
-  margin-right: 12px;
-  padding: 8px 13px;
-  font-size: 14px;
-}
 .star.on .ico {
   fill: var(--gold);
   color: var(--gold);
@@ -474,12 +469,6 @@ nav#nav {
   .tools {
     gap: 0;
   }
-  .tools select {
-    font-size: 12px;
-    padding: 7px 2px;
-    margin: 0 3px 0 0;
-    width: 88px;
-  }
   .tools a,
   #theme {
     width: 34px;
@@ -593,9 +582,6 @@ nav#nav {
   .sectionHead h2 {
     font-size: 20px;
   }
-  .tools select {
-    width: 78px;
-  }
   .hero {
     background-position: 63% center;
   }
@@ -644,15 +630,11 @@ nav#nav {
   flex: 1;
 }
 .canvas {
-  max-height: 62vh;
-  overflow: auto;
+  overflow: clip;
+  max-height: 68svh;
+  cursor: zoom-in;
   background: var(--tint);
-  border-radius: 16px;
-  overscroll-behavior: contain;
-}
-.bounds {
-  overflow: hidden;
-  margin: auto;
+  border-radius: 6px;
 }
 .diagram {
   position: relative;
@@ -735,14 +717,6 @@ blockquote {
 progress {
   accent-color: var(--accent);
 }
-.worldMap .discovered .print {
-  outline: 2px solid #ffdc83;
-  outline-offset: 4px;
-  box-shadow: 0 0 32px #ffcf65;
-}
-.worldMap a.discovered span:last-child {
-  color: #ffdc83;
-}
 #loadFacts {
   background: var(--tint);
   display: block;
@@ -753,7 +727,7 @@ progress {
 #loadFacts[hidden] {
   display: none;
 }
-.directorySide .find {
+.directorySide .searchRow {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -817,16 +791,12 @@ progress {
 .relGroup:last-of-type {
   margin-bottom: 15px;
 }
-.familyLink,
 .proof {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 14px;
   background: var(--tint);
   margin: 14px 0;
-}
-.familyLink .ico:last-child {
-  margin-left: auto;
 }
 summary {
   cursor: pointer;
@@ -836,26 +806,10 @@ summary {
   flex-wrap: wrap;
   margin: 12px 0;
 }
-.zoom {
-  gap: 2px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 26px;
-}
-.zoom button {
-  min-width: 40px;
-  padding: 6px 10px;
-  font-size: 19px;
-}
-.zoom [data-zoom='fit'] {
-  font-size: 13px;
-}
 .canvas {
   background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 18px 18px;
   box-shadow: inset 0 0 0 1px var(--line);
-  overscroll-behavior: auto;
-  scrollbar-color: var(--gold) transparent;
 }
 .treeHint {
   margin-top: 10px;
@@ -916,9 +870,7 @@ summary {
     font-size: 12px;
     padding: 6px 9px;
   }
-  .zoom {
-    margin-left: auto;
-  }
+
   .familyRoot {
     padding: 10px;
   }
@@ -1091,7 +1043,6 @@ summary {
     border-radius: 12px;
   }
   .pedigreeTools {
-    flex-wrap: nowrap;
     gap: 4px;
   }
   .pedigreeTools .chip {
@@ -1102,24 +1053,9 @@ summary {
   .pedigreeTools .chips {
     gap: 3px;
   }
-  .zoom button {
-    padding: 4px;
-    min-width: 29px;
-    font-size: 17px;
-  }
-  .zoom [data-zoom='fit'] {
-    font-size: 11px;
-  }
-  .canvas {
-    max-height: 53dvh;
-  }
+
   .switches select {
     font-size: 14px;
-  }
-}
-@media (max-width: 380px) {
-  .pedigreeTools {
-    flex-wrap: wrap;
   }
 }
 
@@ -1131,5 +1067,86 @@ summary {
   }
   .diagram .node {
     gap: 2px;
+  }
+}
+
+.diagram.portraitsOnly .node b,
+.diagram.hideRoles .node small {
+  display: none;
+}
+.diagram.portraitsOnly .node .print,
+.diagram.portraitsOnly .node .monogram {
+  width: 6rem;
+  height: 6rem;
+  font-size: 2rem;
+}
+.diagram.portraitsOnly .node {
+  cursor: zoom-in;
+}
+html:has(.treeViewer[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.treeViewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--paper);
+  color: var(--ink);
+}
+.treeViewer .row {
+  padding: 6px 10px;
+  min-height: 60px;
+}
+.treeViewer strong {
+  overflow-wrap: anywhere;
+}
+.treeMini {
+  width: min(27vw, 130px);
+  height: 48px;
+  background: var(--tint);
+  border-radius: 6px;
+}
+.treeStage {
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background: var(--tint);
+}
+.treeStage:active { cursor: grabbing; }
+.treeBar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.treeBar button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.treeBar button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: 20px;
+}
+.treeBar output {
+  min-width: 54px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) .diagram.moving {
+    transition: transform 180ms ease-out;
   }
 }

@@ -136,19 +136,27 @@
   function matches(list, word) {
     const hits = [];
     for (const c of list) {
-      const add = (text, p) => {
-        if (norm(text).includes(word)) hits.push([c, p, text]);
+      const add = (text, p, type = "Главы") => {
+        if (norm(text).includes(word)) hits.push([c, p, text, type]);
       };
+      add(c.title, 0);
       if (visible(c)) {
         const rows = local[c.book]?.[c.id];
-        if (rows) rows.forEach((v, i) => add(v, i + 1));
-        else add(c.title, 0);
+        if (rows) rows.forEach((v, i) => add(v, i + 1, 'Фрагменты EPUB'));
         add(c.summary, 0);
-        for (const f of c.facts) add(f.text, f.p);
-      } else add(c.title, 0);
+        for (const f of c.facts) add(f.text, f.p, 'Факты');
+      }
     }
     return hits;
   }
+  window.searchBooks = async (value) => {
+    await restored;
+    const word = norm(value.trim());
+    return matches(CHAPTERS.filter(inScope), word).map(([c, p, text, type]) => ({
+      type, exact: norm(text) === word,
+      render: () => `<a class="bk-link" href="#books/${c.id}${p ? '/' + p : ''}"><small>${source(c)}${p ? ' · § ' + p : ''}</small>${highlight(text, word, true)}</a>`,
+    }));
+  };
   function catalog(list) {
     const word = norm(query.trim());
     if (word) {
@@ -231,7 +239,7 @@
           .sort((a, b) => a[1].p - b[1].p)
       : [];
     return `<div class="row">${button(query ? '← К результатам' : '← Книги', 'back', 'chip')}<small>${authors[c.book]} · ${at + 1} / ${index.length}</small></div>
-      <h1>${chapterTitle(c)}</h1>${!p && window.visuals ? visuals.scene(c) : ''}${passage}
+      <h1>${chapterTitle(c)}</h1>${!p && window.visuals ? visuals.scene(c) + chapterEvent(c) : ''}${passage}
       <div class="row">${readButton(c)}${button('Прочитано до этой главы', 'until:' + c.id, 'chip')}${allowed ? button('Тренировка', 'study:' + c.id, 'btn primary') : ''}</div>
       ${
         allowed
@@ -262,6 +270,8 @@
       save();
     }
     p = Number.isSafeInteger(+p) && +p > 0 && +p <= 10000 ? +p : 0;
+    if (p && c && visible(c) && (!local[c.book] || local[c.book][id]?.[p - 1]))
+      window.recordVisit?.('books/' + id + '/' + p);
     function draw(message = '') {
       const active = editions.filter((k) => list.some((t) => t.book === k) && downloaded(k));
       panel.innerHTML =
@@ -331,7 +341,8 @@
       }
       if (action === 'open') return openPassage(key, +num || undefined);
       if (action === 'prev') return openPassage(c.id, +key);
-      if (action === 'person' || action === 'study') return go(action, key);
+      if (action === 'person') return preview(key, source(c), target);
+      if (action === 'study') return go(action, key);
       if (action === 'back') return go('books');
       if (action === 'more') {
         limit += 24;

@@ -15,7 +15,10 @@ for (const file of [
   'svetlanov',
   'gaiman-extra',
   'svetlanov-extra',
+  'events',
+  'atlas',
   'tree',
+  'discovery',
   'app',
   'study',
 ]) {
@@ -37,6 +40,98 @@ const valid = (book, [c, p]) => {
   assert(Number.isInteger(p) && p > 0);
   if (paras) assert(paras[c][p - 1]?.trim(), c + ':' + p);
 };
+const { catalog, themes, links, separateScenes } = vm.runInContext(
+  '({catalog:eventCatalog, themes:eventThemes, links:eventLinks, separateScenes})', context);
+assert.equal(catalog.length,19);
+for (const key of ['id','image','starId'])
+  assert.equal(new Set(catalog.map(e => e[key])).size,catalog.length);
+const chaptersByEvent = new Map();
+for (const e of catalog) {
+  assert(/^[a-z0-9_-]+$/.test(e.id) && e.title && themes[e.theme]);
+  const file = /^sagas-[0-5]$/.test(e.image) ? 'sagas' : e.image === 'baldr' ? 'baldr' : separateScenes.has(e.image) ? 'plate-v1-' + e.image : 'scene-' + e.image;
+  assert(fs.existsSync('assets/' + file + '.webp'));
+  assert.equal(e.starId,e.versions[0].chapter);
+  for (const [id,point] of Object.entries(e.marks)) {
+    assert(e.versions.every(v => v.roles[id]),e.id + '/' + id);
+    assert(point.length === 2 && point.every(x => Number.isFinite(x) && x > 0 && x < 100));
+  }
+  for (const v of e.versions) {
+    const cid = v.chapter, c = CHAPTERS.find(c => c.id === cid);
+    assert(c && !chaptersByEvent.has(cid),cid);
+    chaptersByEvent.set(cid,e.id);
+    assert(v.story && v.before && v.after && v.paragraphs.length && v.facts.length);
+    for (const p of v.paragraphs) valid(c.book,[cid,p]);
+    for (const i of v.facts) assert(c.facts[i],cid + '-' + i);
+    for (const id of [...Object.keys(v.roles),...v.places,...v.objects]) {
+      assert(byId[id] && REFS[id].some(([chapter]) => chapter === cid),cid + '/' + id);
+    }
+    Object.assign(S,{scope:c.book, safe:2, read:[cid]});
+    const projected = vm.runInContext('availableEvents()',context);
+    assert.equal(projected.length,1);
+    assert.equal(projected[0].id,e.id);
+    assert.equal(projected[0].versions.length,1);
+    assert.equal(projected[0].marks.length,Object.keys(e.marks).length);
+  }
+}
+assert.equal(chaptersByEvent.size,31);
+for (const [a,p,b,q,label] of links) {
+  assert(label && chaptersByEvent.has(a) && chaptersByEvent.has(b));
+  assert.notEqual(chaptersByEvent.get(a),chaptersByEvent.get(b));
+  valid(a[0],[a,p]);
+  valid(a[0],[b,q]);
+}
+valid('s',['s7',5]);
+const { plateNotes, companions, peoples, worldPoints, imageChapters, atlasItems, hasPlate, plateFile } =
+  vm.runInContext('({plateNotes,companions,peoples,worldPoints,imageChapters,atlasItems,hasPlate,plateFile})',context);
+assert.equal(Object.keys(worldPoints).length,9);
+assert.equal(Object.keys(plateNotes).length,8);
+assert.equal(Object.keys(peoples).length,7);
+for (const [id,rows] of Object.entries({...plateNotes,...peoples})) {
+  assert(byId[id]);
+  for (const [c,p,...rest] of rows) {
+    valid(c[0],[c,p]);
+    for (const who of rest.at(-1).split(' ')) assert(byId[who],who);
+  }
+}
+for (const [who,ids,c,p] of companions) {
+  assert(byId[who],who);
+  valid(c[0],[c,p]);
+  for (const id of ids.split(' ')) assert(byId[id],id);
+}
+for (const [id,chapters] of Object.entries(imageChapters)) {
+  assert(byId[id]);
+  for (const c of chapters.split(' ')) assert(CHAPTERS.some(x=>x.id===c));
+}
+const shell = JSON.parse(fs.readFileSync('sw.js','utf8').match(/const SHELL=(.*);/)[1]);
+for (const id of ['tree','bride','anvil',...DATA.filter(hasPlate).map(e=>e.id)]) {
+  assert(shell.includes(plateFile(id)),id);
+  assert(!shell.includes(plateFile(id,true)));
+  for (const full of [true,false]) assert(fs.statSync(plateFile(id,full)).size > 1000);
+}
+for (const scope of ['all','g','s']) for (const safe of [0,1,2]) {
+  for (const read of [[],['g17','s34','s7']]) {
+    Object.assign(S,{scope,safe,read});
+    for (const kind of ['items','worlds','portraits','creatures']) {
+      const items = atlasItems(kind);
+      if (safe && !read.length) assert.equal(items.length,0);
+      for (const {id} of items) {
+        const allowed = c => (scope==='all'||scope===c[0]) && (!safe || read.includes(c));
+        assert(REFS[id].some(([c])=>allowed(c)),id);
+        if (safe && imageChapters[id]) assert(imageChapters[id].split(' ').some(allowed));
+      }
+    }
+  }
+}
+Object.assign(S,{scope:'all',safe:0,read:[]});
+console.log(catalog.length,'paintings,',chaptersByEvent.size,'accounts,',links.length,'event links checked');
+for (const [id, label, ...refs] of vm.runInContext('clues', context)) {
+  assert(byId[id] && label && refs.length);
+  for (const [c, p] of refs) valid(c[0], [c, p]);
+}
+for (const [layer, a, b, forward, reverse, ...refs] of vm.runInContext('documented', context)) {
+  assert(byId[a] && byId[b] && forward && reverse && refs.length, layer + '/' + a + '/' + b);
+  for (const [c, p] of refs) valid(c[0], [c, p]);
+}
 for (const book of ['g', 's']) {
   const k = KIN[book];
   for (const table of ['parents', 'partners', 'married', 'links']) {

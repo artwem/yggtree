@@ -213,11 +213,11 @@ function renderTree(root, mode = 'family', id) {
     ids = new Set(people.map((e) => e.id));
   const modes = {
     family: 'Родословная',
+    close: 'Ближайшая семья',
     branches: 'По родам',
     graph: 'Общее древо',
     worlds: 'Иггдрасиль',
     path: 'Как связаны',
-    time: 'Хронология',
   };
   root.innerHTML =
     '<h1>Древо</h1><div class="chips">' +
@@ -225,7 +225,7 @@ function renderTree(root, mode = 'family', id) {
       .map(
         ([m, t]) =>
           '<a href="#tree/' + m + '" class="chip ' + (mode === m ? 'active' : '') + '">' +
-          icon(({family:'people',branches:'tree',graph:'tree',worlds:'compass',path:'link',time:'hourglass'})[m]) + t + '</a>',
+          icon(({family:'people',close:'people',branches:'tree',graph:'tree',worlds:'compass',path:'link'})[m]) + t + '</a>',
       )
       .join('') +
     '</div><div id="view"></div>';
@@ -235,44 +235,10 @@ function renderTree(root, mode = 'family', id) {
     return;
   }
   if (mode === 'worlds') {
-    const worlds = [
-      'asgard',
-      'vanaheim',
-      'alfheim',
-      'jotunheim',
-      'midgard',
-      'svartalfheim',
-      'muspelheim',
-      'helheim',
-      'niflheim',
-    ].filter((i) => ids.has(i));
-    const learned = studyStats().learned;
-    const discovered = new Set();
-    for (const [key, record] of Object.entries(S.study.cards || {}))
-      if (record.stage >= 3)
-        for (const token of key.split('.')) if (db[token]?.world) discovered.add(db[token].world);
-    v.innerHTML =
-      '<div class="worldMap">' +
-      worlds
-        .map(
-          (i) =>
-            '<a class="' +
-            ((id === i ? 'current' : '') + (discovered.has(i) ? ' discovered' : '')) +
-            '" href="#tree/worlds/' +
-            i +
-            '">' +
-            art(db[i]) +
-            '<span>' +
-            esc(nameOf(db[i])) +
-            '</span></a>',
-        )
-        .join('') +
-      '</div><p class="muted">Условная схема · Позолота отмечает миры, где освоено хотя бы одно задание о персонаже или месте. Всего освоено <b>' +
-      learned +
-      '</b></p><progress aria-label="Освоение древа" value="' +
-      Math.min(700, learned) +
-      '" max="700"></progress>';
+    const worlds = Object.keys(worldPoints).filter(i => ids.has(i) && plateAllowed(db[i]));
+    v.innerHTML = worldPlate(worlds, id);
     if (worlds.includes(id)) {
+      recordVisit('tree/worlds/' + id);
       let e = db[id],
         local = worldGroups(id, relations(id, true));
       v.insertAdjacentHTML(
@@ -280,7 +246,7 @@ function renderTree(root, mode = 'family', id) {
         '<section id="worldInfo" class="panel">' +
           heading(esc(nameOf(e)), 'person/' + id, 'Карточка') +
           (S.safe === 2 ? '' : '<p>' + esc(e.desc) + '</p>') +
-          local +
+          atlasCard(e) + local +
           '<div class="worldGroups">' +
           ['g', 's']
             .map((b) => {
@@ -310,53 +276,18 @@ function renderTree(root, mode = 'family', id) {
           id +
           '">Тренировка</a></section>',
       );
-      requestAnimationFrame(() => $('#worldInfo')?.scrollIntoView({ block: 'start' }));
+      if (history.state?.scroll == null) requestAnimationFrame(() => {
+        const panel = $('#worldInfo');
+        if (!panel) return;
+        panel.tabIndex = -1;
+        panel.focus({preventScroll:true});
+        panel.scrollIntoView({block:'start'});
+      });
     }
     return;
   }
-  if (mode === 'time') {
-    let groups = [
-      ['Боги · по порядку глав Геймана', 'g', 0, 50],
-      ['Боги · по Светланову', 's', 0, 23],
-      ['Вольсунги и Сигурд', 's', 24, 43],
-      ['Велунд', 's', 45, 47],
-    ];
-    v.innerHTML =
-      '<p class="muted">Сюжетные линии в порядке рассказа. Порядок глав не всегда совпадает со временем событий.</p>' +
-      groups
-        .map(([label, book, a, b]) => {
-          let list = CHAPTERS.filter(
-            (c) =>
-              c.book === book &&
-              +c.id.slice(1) >= a &&
-              +c.id.slice(1) <= b &&
-              !['g1', 'g2', 'g47'].includes(c.id) &&
-              inBook(c) &&
-              (S.safe !== 2 || S.read.includes(c.id)),
-          );
-          return list.length
-            ? '<h2>' +
-                label +
-                '</h2><ol class="timeline">' +
-                list
-                  .map(
-                    (c) =>
-                      '<li>' + visuals.scene(c) + '<a href="#books/' +
-                      c.id +
-                      '"><b>' +
-                      esc(c.title) +
-                      '</b></a><p>' +
-                      esc(c.summary) +
-                      '</p></li>',
-                  )
-                  .join('') +
-                '</ol>'
-            : '';
-        })
-        .join('');
-    return;
-  }
-  const index = kinship();
+  const close = mode === 'close';
+  const index = kinship(S.safe === 2 || ((close || mode === 'path') && S.safe === 1));
   const all = people.filter((e) => index.records.get(e.id)?.some(([, i]) => ids.has(i)));
   const families = all.filter((e) =>
     index.records.get(e.id).some(([k, i]) => ids.has(i) && ['Родитель', 'Ребёнок'].includes(k)),
@@ -374,7 +305,7 @@ function renderTree(root, mode = 'family', id) {
     'hreidmar',
   ].filter((x) => families.some((e) => e.id === x));
   const path = mode === 'path';
-  const options = path ? people : all;
+  const options = path || close ? people : all;
   if (!options.length) {
     v.innerHTML = empty('Для выбранных глав пока нет подтверждённых родственных связей.');
     return;
@@ -403,37 +334,35 @@ function renderTree(root, mode = 'family', id) {
       )
       .join('') +
     '</select>';
-  if (path) {
-    v.innerHTML =
-      '<div class="row switches">' +
-      pick('from', id) +
-      pick('to', ids.has('fenrir') ? 'fenrir' : people.at(-1).id) +
-      '</div><label class="row"><input type="checkbox" id="extra" checked>Включить другие связи</label><div id="drawing"></div>';
-    function draw() {
-      const start = $('#from').value,
-        end = $('#to').value,
-        more = $('#extra').checked,
-        d = $('#drawing');
-      let q = [[start, []]],
-        seen = new Set([start]);
-      for (const [j, steps] of q) {
-        if (j === end) {
-          d.innerHTML =
-            '<section class="panel">' +
-            line(db[start]) +
-            steps.map(([k, a]) => '<div class="muted">↓ ' + esc(k) + '</div>' + line(db[a])).join('') +
-            '</section>';
-          return;
-        }
-        for (const [k, a] of relations(j, more, index))
-          if (!seen.has(a)) {
-            seen.add(a);
-            q.push([a, [...steps, [k, a]]]);
-          }
+  if (path || close) {
+    const saved = treeState()?.path;
+    const active = saved?.active || ['kin'];
+    v.innerHTML = '<div class="row switches">' + pick('from', saved?.start || id) +
+      (path ? pick('to', saved?.end || (ids.has('fenrir') ? 'fenrir' : people.at(-1).id)) : '') +
+      '</div>' + layerControls(active) + '<div id="drawing"></div>';
+    function draw(event) {
+      const start = $('#from').value, end = $('#to')?.value;
+      const enabled = [...v.querySelectorAll('input:checked')].map(x => x.value);
+      if (close && event?.target.id === 'from') {
+        nextLayers = enabled;
+        go('tree', 'close', start);
+        return;
       }
-      d.innerHTML = empty('Цепочка не найдена. Попробуйте включить другие связи.');
+      if (event) saveTree({ path: { start, end, active: enabled }, lastView: null, focus: null });
+      const d = $('#drawing');
+      if (path) {
+        d.innerHTML = connection(start, end, index, enabled) +
+          (start === end ? '' : enabled.includes('kin') ? comparison(start, end, index) :
+            enabled.includes('events') ? commonScenes(start, end) : '');
+        return;
+      }
+      const edges = selectedEdges(start, index, enabled, true);
+      d.innerHTML = '<div id="nearby"></div>' + (edges.length ?
+        '<p class="muted"><span class="kinKey">━ Родство · ═ Супруги</span> · ┄ Альтернативная связь · <span class="layerKey">━ Другие связи</span>. Выберите портрет, чтобы сменить центр.</p>' +
+        groupLinks(edges).html : empty('Нет подтверждённых связей для выбранных фильтров.'));
+      if (edges.length) drawPedigree($('#nearby'), start, index, 'both', edges);
     }
-    v.querySelectorAll('select,input').forEach((x) => (x.onchange = draw));
+    v.querySelectorAll('select,input').forEach(x => x.onchange = draw);
     draw();
     return;
   }
@@ -469,7 +398,9 @@ function renderTree(root, mode = 'family', id) {
       '<input id="lineageSearch" type="search" aria-label="Найти род по имени" placeholder="Найти род по имени"></label><p class="muted" id="rootCount"></p><div id="roots"></div><details class="proof"><summary>Все персонажи с родством</summary><div class="chips">' +
       all.map((e) => '<a class="chip" href="#tree/family/' + e.id + '">' + esc(nameOf(e)) + '</a>').join('') +
       '</div></details>';
-    function showFamilies() {
+    const saved = treeState()?.forest;
+    if (saved) $('#lineageSearch').value = saved.query;
+    function showFamilies(restore) {
       const q = $('#lineageSearch').value.trim(),
         hits = new Set(matches(q).map((e) => e.id));
       const matched = forest.filter((x) => !q || [...x.members].some((i) => hits.has(i)));
@@ -490,7 +421,8 @@ function renderTree(root, mode = 'family', id) {
               '</small></span></summary><div class="outline"></div></details>',
           )
           .join('') || empty('Род не найден.');
-      for (const detail of v.querySelectorAll('.familyRoot'))
+      for (const detail of v.querySelectorAll('.familyRoot')) {
+        const previous = restore?.roots?.[detail.dataset.ancestor];
         detail.ontoggle = () => {
           if (!detail.open || detail.querySelector('.outline').childElementCount) return;
           const i = detail.dataset.ancestor,
@@ -506,21 +438,29 @@ function renderTree(root, mode = 'family', id) {
             list.querySelectorAll('details').forEach((x) => (x.open = open || x === list.firstElementChild));
             expand.textContent = open ? 'Свернуть ветви' : 'Все поколения';
           }
-          if (q) unfold(true);
+          if (previous) {
+            list.querySelectorAll('details').forEach((x, n) => (x.open = previous.folds.includes(n)));
+            if (!list.querySelector('details:not([open])')) expand.textContent = 'Свернуть ветви';
+          } else if (q) unfold(true);
           expand.onclick = () => unfold([...list.querySelectorAll('details')].some((x) => !x.open));
           for (const b of pane.querySelectorAll('[data-layout]'))
             b.onclick = () => {
               list.hidden = expand.hidden = b.dataset.layout === 'chart';
               chart.hidden = !list.hidden;
               for (const x of pane.querySelectorAll('[data-layout]')) x.classList.toggle('active', x === b);
-              if (!chart.hidden) drawPedigree(chart, i, index, 'down');
+              if (!chart.hidden && !chart.childElementCount) drawPedigree(chart, i, index, 'down');
             };
-          if (matchMedia('(min-width:800px)').matches && !q)
+          if (previous ? previous.chart : matchMedia('(min-width:800px)').matches && !q)
             pane.querySelector('[data-layout="chart"]').click();
         };
+        if (previous) {
+          detail.open = true;
+          detail.ontoggle();
+        }
+      }
     }
-    $('#lineageSearch').oninput = showFamilies;
-    showFamilies();
+    $('#lineageSearch').oninput = () => showFamilies();
+    showFamilies(saved);
     return;
   }
   const branch = mode === 'branches';
@@ -558,11 +498,11 @@ function renderTree(root, mode = 'family', id) {
 
 // Grow two ordered trees from a shared centre. Each subtree owns its full horizontal
 // span, so siblings stay on one row and a connector never crosses another family.
-function drawPedigree(host, id, index, start = 'both') {
+function drawPedigree(host, id, index, start = 'both', nearby) {
   // Keep the SVG connectors and cards in the same coordinate system as text grows.
   const unit = parseFloat(getComputedStyle(document.documentElement).fontSize),
     width = Math.ceil(9.25 * unit),
-    height = Math.ceil(7.5 * unit),
+    height = Math.ceil(11.25 * unit),
     stepX = width + 16,
     stepY = height + 32;
   const get = (i, label) =>
@@ -571,7 +511,7 @@ function drawPedigree(host, id, index, start = 'both') {
     down = 'Ребёнок';
   const names = (i) =>
     nameOf(db[i]) +
-    ({ vali: ' (Один)', valiloki: ' (Локи)', skadiman: ' (хозяин Бреди)', skadi: ' (великанша)' }[i] || '');
+    (S.safe === 2 ? '' : { vali: ' (Один)', valiloki: ' (Локи)', skadiman: ' (хозяин Бреди)', skadi: ' (великанша)' }[i] || '');
   const build = (i, dir, ancestors = []) => {
     const children = get(i, dir)
       .filter((a) => !ancestors.includes(a))
@@ -595,8 +535,14 @@ function drawPedigree(host, id, index, start = 'both') {
       depth: children.length ? 1 + Math.max(...children.map((x) => x.depth)) : 0,
     };
   };
-  const parents = build(id, up),
-    kids = build(id, down);
+  const spouses = nearby?.filter(([role]) => role === 'Супруги') || [];
+  function fan(above) {
+    const children = nearby.filter(([k]) => k !== 'Супруги' && (k === up || /брат|сестра/i.test(k)) === above)
+      .map(([role, id]) => ({ id, role, children: [], span: 1 }));
+    return { id, children, span: Math.max(1, children.length), depth: Number(!!children.length) };
+  }
+  const parents = nearby ? fan(true) : build(id, up),
+    kids = nearby ? fan(false) : build(id, down);
   const genLabel = (g) =>
     ({
       '-3': 'Прадеды',
@@ -607,14 +553,15 @@ function drawPedigree(host, id, index, start = 'both') {
       2: 'Внуки',
       3: 'Правнуки',
     })[g] || (g > 0 ? 'Потомки +' : 'Предки −') + Math.abs(g);
-  let mode = start,
-    scale = 1;
-  const buttons = [
+  const saved = treeState();
+  const buttons = nearby ? [] : [
     ['both', 'Родословная'],
     ['up', 'Предки'],
     ['down', 'Потомки'],
   ].filter(([k]) => k === 'both' || (k === 'up' ? parents : kids).depth);
-  if (!parents.depth && !kids.depth) {
+  let mode = saved?.directions?.[id] || start;
+  if (!buttons.some(([key]) => key === mode)) mode = 'both';
+  if (!parents.depth && !kids.depth && !spouses.length) {
     host.innerHTML =
       '<p class="muted">В выбранных главах нет прямой линии родителей и детей. Другие родственные связи приведены ниже.</p>';
     return;
@@ -626,17 +573,18 @@ function drawPedigree(host, id, index, start = 'both') {
         ([k, t]) => '<button class="chip" data-dir="' + k + '">' + (k === 'both' ? 'Все' : t) + '</button>',
       )
       .join('') +
-    '</div><div class="row zoom"><button aria-label="Уменьшить" data-zoom="minus">−</button><button data-zoom="fit">Целиком</button><button aria-label="Увеличить" data-zoom="plus">+</button></div></div><div tabindex="0" role="region" aria-label="Родословная · ' +
-    esc(names(id)) +
+    '</div><button class="chip openTree">На весь экран</button></div>' +
+    '<div role="region" aria-label="Родословная · ' + esc(names(id)) +
     '" class="canvas"></div><small class="treeHint"></small>';
   const wrap = host.querySelector('.canvas'),
+    open = host.querySelector('.openTree'),
     hint = host.querySelector('.treeHint');
-  let W, H, cy, cx;
+  let W, H, cy, cx, scale;
   function draw() {
     const upper = mode === 'down' ? 0 : parents.depth,
       lower = mode === 'up' ? 0 : kids.depth;
     const rows = upper + lower + 1;
-    W = Math.max(mode === 'down' ? 1 : parents.span, mode === 'up' ? 1 : kids.span) * stepX + 14;
+    W = Math.max(spouses.length ? 3 : 1, mode === 'down' ? 1 : parents.span, mode === 'up' ? 1 : kids.span) * stepX + 14;
     H = rows * stepY - 10;
     cx = W / 2;
     cy = upper * stepY + 12 + height / 2;
@@ -644,11 +592,11 @@ function drawPedigree(host, id, index, start = 'both') {
       paths = [];
     function plot(item, x, gen, dir) {
       let y = cy + gen * stepY;
-      if (gen || !nodes.length) {
-        const target = gen ? '#tree/family/' + item.id : '#person/' + item.id;
+      if (gen || item.role || !nodes.length) {
+        const target = gen || item.role ? (nearby ? '#tree/close/' : '#tree/family/') + item.id : '#person/' + item.id;
         nodes.push(
-          '<a class="node ' +
-            (gen ? '' : 'focus') +
+          '<a aria-label="' + esc(names(item.id) + ' · ' + (item.role || genLabel(gen))) + '" class="node ' +
+            (gen || item.role ? (Math.abs(gen) > 1 ? 'distant' : 'direct') : 'focus') +
             '" data-person="' +
             item.id +
             '" data-generation="' +
@@ -668,7 +616,9 @@ function drawPedigree(host, id, index, start = 'both') {
             '<b>' +
             esc(names(item.id)) +
             '</b><small>' +
-            esc(item.other ? '+ ' + item.other : genLabel(gen)) +
+            esc(S.safe === 2 ? db[item.id].kind : db[item.id].role) +
+            '<br>' +
+            esc((item.role || genLabel(gen)) + (item.other ? ' · + ' + item.other : '')) +
             '</small></a>',
         );
       }
@@ -678,7 +628,12 @@ function drawPedigree(host, id, index, start = 'both') {
         const a = y + (dir * height) / 2,
           b = y + dir * (stepY - height / 2),
           mid = (a + b) / 2;
-        paths.push(
+        if (nearby) {
+          const label = esc(names(item.id) + ' · ' + next.role + ' · ' + names(next.id));
+          const style = next.role === 'Альтернативная связь' ? 'stroke-dasharray="6 5"' :
+            /родитель|ребёнок|брат|сестра/i.test(next.role) ? '' : 'stroke="var(--accent)"';
+          paths.push(`<path ${style} data-role="${esc(next.role)}" d="M${x} ${a} L${u} ${b}"><title>${label}</title></path>`);
+        } else paths.push(
           '<path data-parent="' +
             (dir > 0 ? item.id : next.id) +
             '" data-child="' +
@@ -701,8 +656,14 @@ function drawPedigree(host, id, index, start = 'both') {
     }
     if (mode !== 'down') plot(parents, cx, 0, -1);
     if (mode !== 'up') plot(kids, cx, 0, 1);
+    spouses.forEach(([role, partner], i) => {
+      const side = i ? 1 : -1;
+      plot({ id: partner, role, span: 1, children: [] }, cx + side * stepX, 0, 0);
+      for (const dy of [-3, 3])
+        paths.push(`<path data-role="Супруги" d="M${cx + side * width / 2} ${cy + dy} h${side * 16}"/>`);
+    });
     wrap.innerHTML =
-      '<div class="bounds"><div class="diagram" style="width:' +
+      '<div class="diagram" style="width:' +
       W +
       'px;height:' +
       H +
@@ -714,64 +675,55 @@ function drawPedigree(host, id, index, start = 'both') {
       paths.join('') +
       '</svg>' +
       nodes.join('') +
-      '</div></div>';
+      '</div>';
     for (const btn of host.querySelectorAll('[data-dir]')) {
       btn.classList.toggle('active', btn.dataset.dir === mode);
       btn.setAttribute('aria-pressed', String(btn.dataset.dir === mode));
     }
     hint.textContent =
-      'Поколений · ' +
-      rows +
-      '. Нажмите на родственника, чтобы построить его древо.' +
-      (nodes.some((n) => n.includes('<small>+ ')) ? ' Знак «+» указывает второго родителя.' : '');
-    zoom(1, true);
+      names(id) + (nearby ? ' · Ближайшие связи' : ' · Поколений · ' + rows) +
+      '. Коснитесь мелкого портрета, чтобы приблизить его. Выберите родственника, чтобы увидеть его древо.' +
+      (nodes.some((n) => n.includes(' · + ')) ? ' Знак «+» указывает второго родителя.' : '');
+    fit();
   }
-  function zoom(n, center = false, anchor) {
-    const px = anchor?.[0] ?? wrap.clientWidth / 2,
-      py = anchor?.[1] ?? wrap.clientHeight / 2;
-    const x = center ? cx : (wrap.scrollLeft + px - Math.max(0, (wrap.clientWidth - W * scale) / 2)) / scale;
-    const y = center ? cy : (wrap.scrollTop + py) / scale;
-    scale = Math.max(0.035, Math.min(2, n));
-    wrap.querySelector('.diagram').style.transform = 'scale(' + scale + ')';
-    wrap.querySelector('.bounds').style.cssText = 'width:' + W * scale + 'px;height:' + H * scale + 'px';
-    wrap.scrollLeft = x * scale - (center ? wrap.clientWidth / 2 : px);
-    wrap.scrollTop = y * scale - (center ? wrap.clientHeight / 2 : py);
-    host.querySelector('[data-zoom=fit]').textContent = scale < 1 ? '100%' : 'Целиком';
+  function fit() {
+    if (!wrap.clientWidth) return;
+    const limit = parseFloat(getComputedStyle(wrap).maxHeight);
+    scale = Math.min(1, wrap.clientWidth / W, (limit || Infinity) / H);
+    wrap.style.height = H * scale + 'px';
+    const diagram = wrap.firstElementChild;
+    diagram.style.transform = 'translateX(' + (wrap.clientWidth - W * scale) / 2 + 'px) scale(' + scale + ')';
+    treeDetail(diagram, scale, unit);
+  }
+  function explore(point, view, resume) {
+    showTree(wrap.firstElementChild, open, { id, W, H, cx, cy, unit, title: names(id) }, point, view, resume);
   }
   for (const btn of host.querySelectorAll('[data-dir]'))
     btn.onclick = () => {
       mode = btn.dataset.dir;
+      saveTree({ lastView: null, directions: { ...treeState()?.directions, [id]: mode } });
       draw();
     };
-  host.querySelector('[data-zoom=minus]').onclick = () => zoom(scale / 1.22);
-  host.querySelector('[data-zoom=plus]').onclick = () => zoom(scale * 1.22);
-  host.querySelector('[data-zoom=fit]').onclick = () =>
-    zoom(scale < 1 ? 1 : Math.min(1, wrap.clientWidth / W, wrap.clientHeight / H), true);
-  let startDistance = 0,
-    base = 1;
-  const dist = (e) =>
-    Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-  wrap.ontouchstart = (e) => {
-    if (e.touches.length === 2) {
-      startDistance = dist(e);
-      base = scale;
-    }
+  open.onclick = () => {
+    const last = treeState()?.lastView;
+    explore(null, last?.id === id ? last : null, true);
   };
-  wrap.addEventListener(
-    'touchmove',
-    (e) => {
-      if (e.touches.length === 2 && startDistance) {
-        e.preventDefault();
-        const bounds = wrap.getBoundingClientRect();
-        zoom((base * dist(e)) / startDistance, false, [
-          (e.touches[0].clientX + e.touches[1].clientX) / 2 - bounds.left,
-          (e.touches[0].clientY + e.touches[1].clientY) / 2 - bounds.top,
-        ]);
-      }
-    },
-    { passive: false },
-  );
+  wrap.onclick = e => {
+    const node = e.target.closest('.node');
+    if (node && (!e.detail || scale * unit >= 12)) {
+      saveTree({ focus: { id, index: [...wrap.querySelectorAll('.node')].indexOf(node) } });
+      return;
+    }
+    e.preventDefault();
+    explore(node && [node.offsetLeft + width / 2, node.offsetTop + height / 2]);
+  };
   draw();
+  wrap.addEventListener('refit', fit);
+  new ResizeObserver(fit).observe(wrap);
+  document.fonts.ready.then(fit);
+  if (saved?.view?.id === id) explore(null, saved.view);
+  else if (saved?.focus?.id === id)
+    wrap.querySelectorAll('.node')[saved.focus.index]?.focus({ preventScroll: true });
 }
 
 // A world is a browsing category, not a claim that every figure lived there.
@@ -816,9 +768,9 @@ function worldGroups(id, edges) {
   const themes = worldThemes[id] || [];
   const buckets = new Map(),
     seen = new Set(),
-    resident = kinship().residents.get(id);
+    resident = new Set(inhabitantRows(id).map(([who]) => who));
   for (const [, i] of edges) {
-    if (seen.has(i)) continue;
+    if (seen.has(i) || resident.has(i)) continue;
     seen.add(i);
     const x = db[i],
       topic = themes.find(([, keys]) => keys.split(' ').includes(i));
@@ -857,14 +809,11 @@ function worldGroups(id, edges) {
           '</span></summary><div class="chips">' +
           items
             .sort((a, b) => nameOf(db[a]).localeCompare(nameOf(db[b]), 'ru'))
-            .map((i) => link(i, nameOf(db[i]) + (resident?.has(i) ? ' •' : '')))
+            .map((i) => link(i, nameOf(db[i])))
             .join('') +
           '</div></details>',
       )
       .join('') +
-    (resident && [...seen].some((i) => resident.has(i))
-      ? '<small>• В книге указано место жительства, поселения или постоянной службы.</small>'
-      : '') +
     '</div>'
   );
 }
@@ -918,4 +867,297 @@ function familyOutline(i, kin, level = 0, path = []) {
     children.map((c) => familyOutline(c, kin, level + 1, [...path, i])).join('') +
     '</div></details>'
   );
+}
+/* Only navigation state belongs here. Rebuild all people and edges from the current filters. */
+function treeFilter() {
+  return JSON.stringify([S.scope, S.safe, S.safe ? S.read : []]);
+}
+function treeState() {
+  const tree = history.state?.tree;
+  return tree?.filter === treeFilter() ? tree : null;
+}
+function saveTree(patch) {
+  const tree = { ...treeState(), filter: treeFilter(), ...patch };
+  history.replaceState({ ...history.state, scroll: scrollY, tree }, '');
+}
+function saveForest() {
+  if (!$('#lineageSearch')) return;
+  const roots = {};
+  for (const el of document.querySelectorAll('.familyRoot[open]')) {
+    const folds = [...el.querySelectorAll('.familyFold')].flatMap((x, i) => x.open ? [i] : []);
+    roots[el.dataset.ancestor] = { folds, chart: !el.querySelector('.familyChart')?.hidden };
+  }
+  saveTree({ forest: { query: $('#lineageSearch').value, roots } });
+}
+
+function treeDetail(diagram, scale, unit) {
+  diagram.classList.toggle('portraitsOnly', scale * unit < 12);
+  diagram.classList.toggle('hideRoles', scale * unit < 15);
+  diagram.querySelector('svg').style.strokeWidth = Math.max(1.7, 1 / scale);
+}
+
+// x and y are the centre of the viewport in unscaled diagram coordinates.
+function showTree(source, opener, { id, W, H, cx, cy, unit, title }, point, saved, resume) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'treeViewer';
+  dialog.setAttribute('aria-label', 'Родословная · ' + title);
+  dialog.innerHTML =
+    '<div class="row spread"><strong></strong><button class="chip" autofocus>Закрыть</button></div>' +
+    '<div class="treeStage" tabindex="0"></div>' +
+    '<div class="treeBar"><button data-zoom="minus" aria-label="Уменьшить">−</button>' +
+    '<button data-zoom="fit">Целиком</button><button data-zoom="actual">100%</button>' +
+    '<button data-zoom="plus" aria-label="Увеличить">+</button><output></output></div>';
+  const stage = dialog.querySelector('.treeStage'),
+    diagram = source.cloneNode(true),
+    close = dialog.querySelector('button'),
+    output = dialog.querySelector('output');
+  dialog.querySelector('strong').textContent = title;
+  stage.append(diagram);
+  const map = diagram.querySelector('svg').cloneNode(true);
+  map.setAttribute('class', 'treeMini');
+  map.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  map.removeAttribute('style');
+  map.setAttribute('stroke-width', '12');
+  for (const node of source.querySelectorAll('.node')) {
+    const rect = document.createElementNS(map.namespaceURI, 'rect');
+    rect.setAttribute('x', node.offsetLeft);
+    rect.setAttribute('y', node.offsetTop);
+    rect.setAttribute('width', node.offsetWidth);
+    rect.setAttribute('height', node.offsetHeight);
+    rect.setAttribute('fill', node.matches('.focus') ? 'var(--accent)' : 'var(--gold)');
+    map.append(rect);
+  }
+  const frame = document.createElementNS(map.namespaceURI, 'rect');
+  frame.setAttribute('vector-effect', 'non-scaling-stroke');
+  frame.setAttribute('stroke', 'var(--ink)');
+  frame.setAttribute('stroke-width', '2');
+  map.append(frame);
+  close.before(map);
+
+  let x = saved?.x ?? point?.[0] ?? W / 2,
+    y = saved?.y ?? point?.[1] ?? H / 2,
+    scale = saved?.scale ?? 1,
+    fitted = saved?.fitted ?? !point;
+  const snapshot = () => ({ id, x, y, scale, fitted });
+  if (!saved || resume) {
+    saveForest();
+    saveTree({ focus: null });
+    history.pushState({ ...history.state, tree: { ...treeState(), view: snapshot() } }, '');
+  }
+  document.body.append(dialog);
+  dialog.showModal();
+  const fit = () => Math.min(1, stage.clientWidth / W, stage.clientHeight / H);
+  function paintView(animate = false) {
+    if (fitted) scale = fit();
+    const w = stage.clientWidth / scale, h = stage.clientHeight / scale;
+    const clamp = (v, size, span) => span >= size ? size / 2 : Math.max(span / 2, Math.min(size - span / 2, v));
+    x = clamp(x, W, w);
+    y = clamp(y, H, h);
+    diagram.classList.toggle('moving', animate);
+    diagram.style.transform = 'translate(' + (w / 2 - x) * scale + 'px,' + (h / 2 - y) * scale + 'px) scale(' + scale + ')';
+    treeDetail(diagram, scale, unit);
+    output.value = Math.round(scale * 100) + '%';
+    for (const btn of dialog.querySelectorAll('[data-zoom=fit], [data-zoom=actual]'))
+      btn.setAttribute('aria-pressed', String(btn.dataset.zoom === 'fit' ? fitted : !fitted && scale === 1));
+    map.style.display = W <= w + .01 && H <= h + .01 ? 'none' : '';
+    frame.setAttribute('x', Math.max(0, x - w / 2));
+    frame.setAttribute('y', Math.max(0, y - h / 2));
+    frame.setAttribute('width', Math.min(W, w));
+    frame.setAttribute('height', Math.min(H, h));
+  }
+  let followHero = false;
+  function change(action) {
+    // At low zoom the viewport may still span a whole axis, clamping the
+    // requested centre. Keep following the hero until the user pans away.
+    if (action === 'actual' || fitted || followHero) {
+      x = cx;
+      y = cy;
+      followHero = true;
+    }
+    fitted = action === 'fit';
+    scale = action === 'actual' ? 1 : Math.max(fit(), Math.min(3, scale * (action === 'plus' ? 1.3 : 1 / 1.3)));
+    paintView(true);
+  }
+  for (const btn of dialog.querySelectorAll('[data-zoom]')) btn.onclick = () => change(btn.dataset.zoom);
+  dialog.onkeydown = e => {
+    e.stopPropagation();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '+' || e.key === '-') change(e.key === '+' ? 'plus' : 'minus');
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    followHero = false;
+    x += ({ ArrowLeft: -64, ArrowRight: 64 }[e.key] || 0) / scale;
+    y += ({ ArrowUp: -64, ArrowDown: 64 }[e.key] || 0) / scale;
+    paintView(true);
+  };
+  stage.onfocusin = e => {
+    const node = e.target.closest('.node');
+    if (!node || !node.matches(':focus-visible')) return;
+    followHero = false;
+    x = node.offsetLeft + node.offsetWidth / 2;
+    y = node.offsetTop + node.offsetHeight / 2;
+    if (scale * unit < 12) { scale = 1; fitted = false; }
+    paintView(true);
+  };
+
+  const pointers = new Map();
+  let dragged = false, start;
+  function gesture() {
+    const [a, b = a] = pointers.values(), r = stage.getBoundingClientRect();
+    return {
+      dx: (a.clientX + b.clientX - r.left - r.right) / 2,
+      dy: (a.clientY + b.clientY - r.top - r.bottom) / 2,
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x, y, scale,
+    };
+  }
+  stage.ondragstart = () => false;
+  stage.onpointerdown = e => {
+    if (e.button || pointers.size >= 2) return;
+    pointers.set(e.pointerId, e);
+    (e.target.closest('.node') || stage).setPointerCapture(e.pointerId);
+    dragged = pointers.size > 1;
+    start = gesture();
+  };
+  stage.onpointermove = e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, e);
+    const now = gesture();
+    if (!dragged && Math.hypot(now.dx - start.dx, now.dy - start.dy) < 5) return;
+    dragged = true;
+    followHero = false;
+    if (start.distance) {
+      fitted = false;
+      scale = Math.max(fit(), Math.min(3, start.scale * now.distance / start.distance));
+    }
+    x = start.x + start.dx / start.scale - now.dx / scale;
+    y = start.y + start.dy / start.scale - now.dy / scale;
+    paintView();
+  };
+  stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = e => {
+    if (pointers.delete(e.pointerId) && pointers.size) start = gesture();
+  };
+  stage.onclick = e => {
+    const node = e.target.closest('.node');
+    if (dragged && e.detail) return e.preventDefault();
+    if (!node) return;
+    if (scale * unit < 12 && e.detail) {
+      e.preventDefault();
+      followHero = false;
+      x = node.offsetLeft + node.offsetWidth / 2;
+      y = node.offsetTop + node.offsetHeight / 2;
+      fitted = false;
+      scale = 1;
+      paintView(true);
+    } else saveTree({ view: snapshot() });
+  };
+  const observer = new ResizeObserver(() => paintView());
+  observer.observe(stage);
+  paintView();
+  close.onclick = () => history.back();
+  dialog.oncancel = e => { e.preventDefault(); history.back(); };
+  dialog.snapshot = snapshot;
+  dialog.dismiss = () => {
+    dialog.close();
+    observer.disconnect();
+    dialog.remove();
+    if (opener.isConnected) opener.focus({ preventScroll: true });
+  };
+}
+
+// Optional layers use explicit roles. A shared chapter never creates an edge.
+const layers = { kin: 'Родство', allies: 'Союзники', foes: 'Противники', objects: 'Предметы', places: 'Места', events: 'Общие события' };
+const documented = [
+  ['allies', 'hrungnir', 'mokkurkalfi', 'Союзник', 'Союзник', ['s15', 28]],
+  ['allies', 'gilimi', 'sigmund', 'Союзник', 'Союзник', ['s32', 11], ['s36', 48]],
+  ['foes', 'freyr', 'surtr', 'Противник', 'Противник', ['g44', 41], ['s22', 12]],
+  ['foes', 'tyr', 'garm', 'Противник', 'Противник', ['g44', 44], ['s22', 11]],
+  ['foes', 'vidar', 'fenrir', 'Противник', 'Противник', ['g44', 53], ['s22', 13]],
+  ['foes', 'volsung', 'siggeir', 'Противник', 'Противник', ['s27', 23]],
+  ['foes', 'lingi', 'sigmund', 'Противник', 'Противник', ['s32', 29]],
+  ['foes', 'sigurd', 'fafnir', 'Противник', 'Противник', ['s37', 40], ['s39', 15]],
+  ['foes', 'agnar', 'hjalmgunnar', 'Противник', 'Противник', ['s38', 19]],
+  ['foes', 'odin', 'fenrir', 'Противник', 'Противник', ['g44', 49], ['s22', 11]],
+  ['foes', 'thor', 'jormungandr', 'Противник', 'Противник', ['g32', 94], ['g44', 45], ['s17', 40], ['s22', 11]],
+  ['foes', 'loki', 'heimdall', 'Противник', 'Противник', ['g44', 58], ['s22', 11]],
+  ['foes', 'thor', 'hrungnir', 'Противник', 'Противник', ['s15', 36]],
+  ['objects', 'thor', 'mjolnir', 'Молот', 'Владелец', ['g2', 18], ['g12', 135], ['g47', 73], ['s7', 22], ['s9', 37]],
+  ['objects', 'odin', 'gungnir', 'Копьё', 'Владелец', ['g44', 39], ['s9', 37]],
+  ['objects', 'fenrir', 'gleipnir', 'Оковы', 'Скован', ['g16', 114], ['s8', 55]],
+  ['objects', 'thor', 'megingjord', 'Пояс', 'Владелец', ['g2', 17], ['g47', 66], ['s7', 22]],
+  ['objects', 'odin', 'draupnir', 'Кольцо', 'Владелец', ['s9', 37], ['s19', 33]],
+  ['objects', 'heimdall', 'gjallarhorn', 'Рог', 'Владелец', ['g11', 20], ['g47', 45], ['s7', 26]],
+  ['objects', 'freyr', 'skidbladnir', 'Корабль', 'Владелец', ['g47', 92], ['s9', 37]],
+  ['objects', 'freya', 'brisingamen', 'Ожерелье', 'Владелица', ['g47', 21], ['s7', 36]],
+  ['places', 'odin', 'valhalla', 'Чертог', 'Хозяин', ['g2', 14], ['g47', 25]],
+  ['places', 'heimdall', 'bifrost', 'Охраняет', 'Страж', ['s7', 26], ['g44', 56]],
+];
+function selectedEdges(id, index, enabled, close = false) {
+  const edges = enabled.includes('kin') ? relations(id, false, index).filter(([role]) =>
+    role !== 'Побратим' && (!close || /^(Родитель|Ребёнок|Супруги)$|брат|сестра/i.test(role))) : [];
+  function add(role, target, refs) {
+    if (refs.length && eligible(db[target]) && !edges.some(([, i]) => i === target))
+      edges.push([role, target, refs]);
+  }
+  for (const [layer, a, b, forward, reverse, ...refs] of documented) {
+    if (!enabled.includes(layer) || (a !== id && b !== id)) continue;
+    add(id === a ? forward : reverse, id === a ? b : a, refs.filter(([c]) => visible(chap[c])));
+  }
+  if (enabled.includes('events')) {
+    for (const e of sharedEvents(id)) {
+      const members = new Set(e.versions.flatMap(v => Object.keys(v.roles)));
+      members.delete(id);
+      for (const other of members) {
+        const proof = e.versions.filter(v => v.roles[other]).flatMap(v => v.paragraphs.map(p => [v.chapter,p]));
+        add(e.title, other, proof);
+      }
+    }
+  }
+  if (enabled.includes('places')) {
+    for (const book of ['g', 's'])
+      for (const [who, [where, c, p]] of Object.entries(RESIDENTS[book])) {
+        if ((id !== who && id !== where) || !visible(chap[c])) continue;
+        add(id === who ? 'Живёт или служит в' : 'Житель или страж', id === who ? where : who, [[c, p]]);
+      }
+  }
+  return edges;
+}
+function layerControls(active) {
+  return '<fieldset class="layers chips"><legend>Показывать связи</legend>' +
+    Object.entries(layers).map(([key, label]) =>
+      `<label class="row"><input type="checkbox" value="${key}" ${active.includes(key) ? 'checked' : ''}>${label}</label>`
+    ).join('') + '</fieldset>';
+}
+function commonScenes(a, b) {
+  const links = sharedEvents(a,b).map(e => '<p>' + eventAnchor(e) + '</p>').join('');
+  return links ? '<section><h3>Общие события</h3>' + links + '</section>' : '';
+}
+function comparison(a, b, index) {
+  const kin = id => new Map(selectedEdges(id, index, ['kin']).map(([role, i]) => [i, role]));
+  const left = kin(a), right = kin(b);
+  const group = (title, items) => '<section><h3>' + esc(title) + '</h3><div class="chips">' +
+    (items.map(i => link(i, nameOf(db[i]) + ' · ' + [left.get(i), right.get(i)].filter(Boolean).join(' / '))).join('') ||
+      '<small>Нет подтверждений</small>') + '</div></section>';
+  return '<div class="comparison panel"><h2>Сравнение родства</h2><p>По открытым источникам · ' +
+    esc(nameOf(db[a]) + ' / ' + nameOf(db[b])) + '</p>' +
+    commonScenes(a,b) +
+    group('Общие родственники', [...left.keys()].filter(i => right.has(i))) +
+    group('Только у героя · ' + nameOf(db[a]), [...left.keys()].filter(i => !right.has(i) && i !== b)) +
+    group('Только у героя · ' + nameOf(db[b]), [...right.keys()].filter(i => !left.has(i) && i !== a)) +
+    '</div>';
+}
+function connection(a, b, index, active) {
+  if (a === b) return empty('Выберите две разные записи.');
+  const queue = [[a, []]], seen = new Set([a]);
+  for (const [id, steps] of queue) {
+    if (id === b) return '<section class="panel">' + line(db[a]) +
+      steps.map(([role, target, proof]) => '<div class="step"><b>↓ ' + esc(role) +
+        '</b><small>' + proof.map(citation).join('<br>') + '</small></div>' + line(db[target])).join('') + '</section>';
+    for (const edge of selectedEdges(id, index, active)) {
+      if (seen.has(edge[1])) continue;
+      seen.add(edge[1]);
+      queue.push([edge[1], [...steps, edge]]);
+    }
+  }
+  return empty('Подтверждённая цепочка не найдена. Проверьте выбранные связи.');
 }

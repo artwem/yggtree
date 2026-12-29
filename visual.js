@@ -3,34 +3,29 @@ window.visuals = (() => {
   const html = document.documentElement;
   const viewer = document.getElementById('viewer');
   const focus = document.getElementById('focusMode');
-  const scenes = [
-    ['g6 s3', 'Сотворение мира'],
-    ['g11', 'Один у источника Мимира'],
-    ['g12 s9', 'Создание Мьёльнира'],
-    ['g19 s14', 'Путешествие в Утгард'],
-    ['g16 s8', 'Связывание Фенрира'],
-    ['g44 s22', 'Рагнарёк'],
-    ['g33 s19', 'Прощание с Бальдром'],
-    ['g10', 'Иггдрасиль и девять миров', 'ash'],
-    ['g15 s11', 'Возведение стены Асгарда', 'wall'],
-    ['g18 s10', 'Один уносит мёд поэзии', 'mead'],
-    ['g23 s12', 'Яблоки Идунн', 'apples'],
-    ['g29', 'Фрейр отдаёт меч Скирниру', 'sword'],
-    ['g32 s17', 'Тор и Мировой змей', 'fishing'],
-    ['g40 s21', 'Локи ускользает из сети', 'net'],
-    ['s4', 'Суль и Мани', 'lights'],
-    ['s6', 'Норны у источника Урд', 'norns'],
-    ['s15', 'Поединок Тора и Грунгнира', 'duel'],
-  ];
-  function scene(c) {
-    const n = scenes.findIndex(([ids]) => ids.split(' ').includes(c.id));
-    if (n < 0 || !visible(c)) return '';
-    return `<button class="scene" data-scene="${n}" aria-label="Увеличить · ${scenes[n][1]}">${painting(n)}</button>`;
+  function scene(c, withStar = true) {
+    const entry = chapterEvents.get(c.id);
+    if (!entry || !visible(c)) return '';
+    const e = availableEvent(entry);
+    return `<button class="scene" data-scene="${eventCatalog.indexOf(entry)}" data-image="${e.image}" aria-label="Увеличить · ${esc(e.title)}">${painting(e)}</button>` +
+      (withStar ? star('sceneStars',e.starId) : '');
   }
-  function painting(n) {
-    const file = scenes[n][2];
-    if (file) return `<span class="painting" style="background:url(assets/scene-${file}.webp) center/cover"></span>`;
-    if (n === 6) return '<span class="painting farewell"></span>';
+  function figure(e) {
+    return '<figure class="feature">' + scene(chap[e.versions[0].chapter]) +
+      '<figcaption>' + eventAnchor(e) + '</figcaption></figure>';
+  }
+  function feature() {
+    const choices = availableEvents();
+    if (!choices.length) return '<div class="forest" aria-hidden="true"></div>';
+    return figure(choices[Math.floor(Date.now() / 86400000) % choices.length]);
+  }
+  function painting({ image }) {
+    if (separateScenes.has(image))
+      return '<span class="painting" style="background:url(' + plateFile(image) + ') center/cover"></span>';
+    if (image === 'baldr') return '<span class="painting farewell"></span>';
+    if (!image.startsWith('sagas-'))
+      return `<span class="painting" style="background:url(assets/scene-${image}.webp) center/cover"></span>`;
+    const n = Number(image.slice(-1));
     return `<span class="painting" style="background-position:${(n % 2) * 100}% ${Math.floor(n / 2) * 50}%"></span>`;
   }
 
@@ -150,29 +145,34 @@ window.visuals = (() => {
     focus.setAttribute('aria-label', on ? 'Выйти из режима погружения' : 'Режим погружения');
     focus.setAttribute('aria-pressed', on);
   }
+  function selection(id) {
+    const ids = history.state?.selection;
+    if (!ids) return matches('', '');
+    const list = ids.map(i => db[i]).filter(e => e && eligible(e));
+    return list.includes(db[id]) ? list : [db[id]];
+  }
   function screen(page, id, extra) {
     if (viewer.open) viewer.close();
+    viewer.replaceChildren();
+    viewer.onkeydown = null;
     html.dataset.world =
       page === 'tree' && id === 'worlds' && $('.worldMap .current')
         ? extra
         : page === 'person' && db[id]?.world === id && $('.profile')
           ? id
           : '';
-    focus.hidden = !['person', 'tree', 'books', 'study'].includes(page);
+    focus.hidden = !['person', 'tree', 'events', 'gallery', 'books', 'study'].includes(page);
     if (html.dataset.page !== page || focus.hidden) immersive(false);
     html.dataset.page = page;
     const map = $('.worldMap');
     if (map) mapControls(map);
     if (page === 'person' && $('.portraitZoom')) {
       const picture = $('.portraitZoom');
-      if (['h.', 'b.'].every((prefix) => S.study.cards?.[prefix + id]?.stage >= 3)) {
-        picture.classList.add('learned');
-        picture.insertAdjacentHTML('beforebegin', '<p class="masteryLabel">✓ Узнавание освоено</p>');
-      }
-      const items = matches('', '');
+      const items = selection(id);
       const at = items.indexOf(db[id]);
       if (items.length < 2) return;
       function turn(step) {
+        nextSelection = items.map(e => e.id);
         go('person', items[(at + step + items.length) % items.length].id);
       }
       picture.insertAdjacentHTML(
@@ -214,7 +214,7 @@ window.visuals = (() => {
     });
     focus.onclick = () => immersive(!html.classList.contains('immersive'));
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !viewer.open && html.classList.contains('immersive')) immersive(false);
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]') && html.classList.contains('immersive')) immersive(false);
     });
     root.addEventListener('click', openPicture);
     let hold;
@@ -236,14 +236,24 @@ window.visuals = (() => {
   }
   function openPicture(e) {
     const target = e.target.closest(
-      '[data-picture], [data-scene], [data-layout=gallery] .entry, .portraits a',
+      '[data-plate], [data-picture], [data-scene], [data-layout=gallery] .entry, .portraits a',
     );
     if (!target || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (target.matches('.portraits a') && !e.target.closest('.print')) return;
     e.preventDefault();
-    if (target.dataset.scene) show([], 0, Number(target.dataset.scene));
-    else if (target.dataset.picture) {
-      const entries = matches('', '');
+    if (target.dataset.plate) {
+      const items = atlasItems(target.dataset.category);
+      const index = items.findIndex(e => e.id === target.dataset.plate);
+      if (index >= 0) show(items,index,null,true);
+    } else if (target.dataset.image) {
+      const entry = eventCatalog.find(e => e.image === target.dataset.image);
+      const event = availableEvent(entry);
+      if (event && target.closest('.atlasGrid')) {
+        const items = availableEvents();
+        show(items,items.findIndex(e => e.id === event.id),event,true);
+      } else if (event) show([], 0, event);
+    } else if (target.dataset.picture) {
+      const entries = selection(target.dataset.picture);
       show(entries, entries.indexOf(db[target.dataset.picture]));
     } else gallery(target);
   }
@@ -287,49 +297,61 @@ window.visuals = (() => {
   function mapControls(map) {
     const panel = document.createElement('div');
     panel.className = 'mapFrame';
-    panel.tabIndex = 0;
-    panel.setAttribute('role', 'region');
-    panel.setAttribute('aria-label', 'Карта миров');
+    panel.setAttribute('role','region');
+    panel.setAttribute('aria-label','Карта миров');
     map.before(panel);
     panel.append(map);
-    panel.insertAdjacentHTML(
-      'beforebegin',
-      '<div class="mapControls"><button aria-label="Уменьшить карту">−</button><button>Вся карта</button><button aria-label="Увеличить карту">+</button></div>',
-    );
-    let scale = 1;
-    function zoom(factor) {
-      const next = Math.min(3, Math.max(1, scale * factor));
-      const x = (panel.scrollLeft + panel.clientWidth / 2) / scale;
-      const y = (panel.scrollTop + panel.clientHeight / 2) / scale;
-      map.style.zoom = next;
-      panel.style.touchAction = next > 1 ? 'none' : 'pan-y';
-      scale = next;
-      panel.scrollTo(x * scale - panel.clientWidth / 2, y * scale - panel.clientHeight / 2);
+    panel.insertAdjacentHTML('beforebegin',
+      '<div class="mapControls"><button aria-label="Уменьшить карту">−</button><button>Вся карта</button><button aria-label="Увеличить карту">+</button></div>');
+    const selected = map.querySelector('.current');
+    let scale = selected ? 2 : 1, x = 50, y = 50;
+    function center(point) {
+      x = parseFloat(point.style.left);
+      y = parseFloat(point.style.top);
+      draw();
     }
-    function fit() {
-      zoom(0);
-      panel.style.height = '';
-      map.style.width = '';
-      map.style.width = panel.clientWidth + 'px';
-      panel.style.height = map.offsetHeight + 'px';
+    function draw() {
+      const bound = n => Math.max(50 / scale,Math.min(100 - 50 / scale,n));
+      map.style.transform = 'translate(' + (50-bound(x)*scale) + '%, ' + (50-bound(y)*scale) + '%) scale(' + scale + ')';
+      panel.dataset.scale = scale;
+      if (scale > 1 && !map.dataset.requested) {
+        map.dataset.requested = 'true';
+        upgrade(map,'tree');
+      }
     }
-    fit();
-    const [minus, reset, plus] = panel.previousElementSibling.children;
-    minus.onclick = () => zoom(0.8);
-    reset.onclick = fit;
-    plus.onclick = () => zoom(1.25);
-    gestures(panel, { zoom, pan: (x, y) => panel.scrollBy(-x, -y) });
+    if (selected) center(selected);
+    if (history.state?.map && history.state.filter === treeFilter()) {
+      ({scale,x=50,y=50} = history.state.map);
+    }
+    draw();
+    panel.snapshot = () => ({scale,x,y});
+    const [minus,reset,plus] = panel.previousElementSibling.children;
+    minus.onclick = () => { scale = Math.max(1,scale/1.4); draw(); };
+    reset.onclick = () => { scale = 1; x = y = 50; draw(); };
+    plus.onclick = () => { scale = Math.min(3,scale*1.4); draw(); };
+    map.onfocusin = ev => { if (ev.target.matches(':focus-visible')) center(ev.target); };
     map.ondragstart = () => false;
-    const observer = new ResizeObserver(() => {
-      if (!panel.isConnected) observer.disconnect();
-      else if (map.offsetWidth !== panel.clientWidth) fit();
-    });
-    observer.observe(panel);
   }
-
-  function show(items, index, sceneIndex) {
-    const isScene = sceneIndex !== undefined;
-    viewer.innerHTML = `<div class="viewerTop"><span id="counter"></span>
+  function upgrade(stage,id) {
+    const target = stage.firstChild;
+    const original = new Image();
+    original.onload = () => {
+      if (stage.firstChild !== target) return;
+      if (target.tagName === 'IMG') target.src = original.src;
+      else target.style.backgroundImage = 'url(' + original.src + ')';
+    };
+    const fallback = () => {
+      if (viewer.contains(stage) && stage.firstChild === target && stage.matches('.stage')) {
+        viewer.querySelector('#counter').textContent = 'Миниатюра';
+      }
+    };
+    original.onerror = fallback;
+    if (navigator.onLine) original.src = plateFile(id,true);
+    else queueMicrotask(fallback);
+  }
+  function show(items, index, event, atlas = false) {
+    const isScene = !!event;
+    viewer.innerHTML = `<div class="viewerTop"><span id="counter" aria-live="polite"></span>
       <button aria-label="Уменьшить" data-minus>−</button><button data-reset>100%</button>
       <button aria-label="Увеличить" data-plus>+</button><button aria-label="Закрыть" data-close autofocus>✕</button></div>
       <div class="stage"></div>
@@ -346,6 +368,7 @@ window.visuals = (() => {
       const limitY = Math.max(0, (img.offsetHeight * scale - stage.clientHeight) / 2);
       x = Math.max(-limitX, Math.min(limitX, x));
       y = Math.max(-limitY, Math.min(limitY, y));
+      img.style.setProperty("--inverse", 1 / scale);
       img.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
       el('[data-reset]').textContent = Math.round(scale * 100) + '%';
     }
@@ -353,28 +376,90 @@ window.visuals = (() => {
       scale = Math.max(1, Math.min(5, scale * factor));
       transform();
     }
+    function sceneControls() {
+      const actions = el('.viewerActions');
+      const detail = location.hash === '#events/' + event.id;
+      actions.innerHTML = (event.marks.length ?
+        '<button class="btn" aria-pressed="false" data-identify>Кто изображён</button>' : '') +
+        (detail ? '' : eventAnchor(event,'К событию →'));
+      actions.hidden = !actions.children.length;
+      if (atlas) {
+        actions.insertAdjacentHTML('afterbegin','<button aria-label="Предыдущая картина" data-prev>←</button>');
+        actions.insertAdjacentHTML('beforeend',star('sceneStars',event.starId) +
+          '<button aria-label="Следующая картина" data-next>→</button>');
+        for (const dir of ['prev','next']) {
+          const btn = el('[data-' + dir + ']');
+          btn.disabled = items.length < 2;
+          btn.onclick = () => { draw(dir === 'prev' ? -1 : 1); el('[data-' + dir + ']').focus(); };
+        }
+        el('.star').onclick = () => root.querySelector('.atlasGrid [data-id="' + event.starId + '"]').click();
+        el('.star').addEventListener('click', () => {
+          const on = S.sceneStars.includes(event.starId);
+          el('.star').classList.toggle('on',on);
+          el('.star').setAttribute('aria-pressed',on);
+        });
+      }
+      const button = el('[data-identify]');
+      if (!button) return;
+      const list = el('.caption p');
+      function identify(id) {
+        const roles = event.versions.filter(v => v.roles[id]).map(v =>
+          '<span>' + source(chap[v.chapter]) + ' · ' + esc(v.roles[id]) + '</span>').join('');
+        el('.roleInfo').innerHTML = link(id) + roles;
+        el('.roleInfo').scrollIntoView({block:'nearest'});
+      }
+      button.onclick = () => {
+        const on = button.getAttribute('aria-pressed') !== 'true';
+        button.setAttribute('aria-pressed', on);
+        stage.firstChild.replaceChildren();
+        list.replaceChildren();
+        if (!on) return;
+        event.marks.forEach(([id,[x,y]],i) => {
+          const label = esc(nameOf(db[id]));
+          stage.firstChild.insertAdjacentHTML('beforeend',
+            `<button class="mark" style="left:${x}%;top:${y}%" aria-label="${label}">${i+1}</button>`);
+          list.insertAdjacentHTML('beforeend', `<button class="chip">${i+1} · ${label}</button>`);
+          stage.firstChild.lastChild.onclick = list.lastChild.onclick = () => identify(id);
+        });
+        list.insertAdjacentHTML('beforeend','<span class="roleInfo" aria-live="polite"></span>');
+      };
+    }
     function draw(delta = 0) {
+      if (isScene && !atlas && delta) return;
       scale = 1;
       x = y = 0;
       if (isScene) {
-        stage.innerHTML = painting(sceneIndex);
-        el('#pictureTitle').textContent = scenes[sceneIndex][1];
+        if (atlas) {
+          index = (index + delta + items.length) % items.length;
+          event = items[index];
+          el('.caption p').replaceChildren();
+        }
+        stage.innerHTML = painting(event);
+        if (separateScenes.has(event.image)) upgrade(stage,event.image);
+        el('#pictureTitle').textContent = event.title;
         el('#counter').textContent = 'Сюжет';
-        el('.viewerActions').hidden = true;
+        sceneControls();
       } else {
         index = (index + delta + items.length) % items.length;
         const entry = items[index];
-        stage.innerHTML = art(entry);
+        if (atlas && hasPlate(entry)) {
+          stage.innerHTML = '<img alt="" class="fullPlate" src="' + plateFile(entry.id) + '">';
+          upgrade(stage,entry.id);
+        } else stage.innerHTML = art(entry);
         el('#counter').textContent = index + 1 + ' / ' + items.length;
         el('#pictureTitle').textContent = nameOf(entry);
-        el('.caption p').textContent = S.safe === 2 ? entry.kind : entry.role;
+        el('.caption p').textContent = (atlas && S.safe) || S.safe === 2 ? entry.kind : entry.role;
         el('#openEntry').href = '#person/' + entry.id;
         el('#favorite').innerHTML = star('stars', entry.id);
         for (const b of viewer.querySelectorAll('[data-prev],[data-next]')) b.disabled = items.length < 2;
       }
       transform();
     }
-    el('[data-close]').onclick = el('#openEntry').onclick = () => viewer.close();
+    el('[data-close]').onclick = () => viewer.close();
+    el('#openEntry').onclick = () => {
+      nextSelection = items.map(e => e.id);
+      viewer.close();
+    };
     el('[data-prev]').onclick = () => draw(-1);
     el('[data-next]').onclick = () => draw(1);
     el('[data-plus]').onclick = () => zoom(1.4);
@@ -412,6 +497,14 @@ window.visuals = (() => {
     });
     viewer.showModal();
     draw();
+    if (isScene) {
+      const observer = new ResizeObserver(() => {
+        if (stage.isConnected && viewer.open) transform();
+        else observer.disconnect();
+      });
+      observer.observe(stage);
+      viewer.addEventListener('close', () => observer.disconnect(), { once: true });
+    }
   }
-  return { init, settings, views, directory, screen, scene };
+  return { figure, init, settings, views, directory, screen, scene, feature };
 })();

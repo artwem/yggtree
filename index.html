@@ -22,11 +22,7 @@
           ></a
         >
         <div class="row tools">
-          <select id="scope" aria-label="Источник">
-            <option value="all">Все книги</option>
-            <option value="g">Гейман</option>
-            <option value="s">Светланов</option>
-          </select>
+          <button id="discover" data-icon="search" aria-label="Поиск по всему атласу"></button>
           <button id="focusMode" hidden></button>
           <a href="#saved" data-icon="star" aria-label="Избранное"></a
           ><button id="theme" aria-label="Сменить тему"></button
@@ -35,6 +31,13 @@
       </div>
     </header>
     <nav id="nav" aria-label="Основное меню"></nav>
+    <div class="wrap" id="sourceBar">
+      <select id="scope" aria-label="Источник">
+        <option value="all">Все книги</option>
+        <option value="g">Гейман</option>
+        <option value="s">Светланов</option>
+      </select>
+    </div>
     <main id="root" class="wrap"></main>
     <dialog id="viewer" aria-labelledby="pictureTitle"></dialog>
     <div id="toast" role="status"></div>
@@ -48,7 +51,10 @@
     <script src="books.js"></script>
     <script src="study.js"></script>
     <script src="tree.js"></script>
+    <script src="events.js"></script>
+    <script src="atlas.js"></script>
     <script src="visual.js"></script>
+    <script src="discovery.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
