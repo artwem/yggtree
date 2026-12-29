@@ -37,7 +37,7 @@ const { chromium } = require('playwright'),
     });
     await p.goto(process.env.YGG_URL || 'http://127.0.0.1:' + server.address().port + '/yggtree/');
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
-    await testTreeSwitch(b, p.url());
+    await testMenuSwitch(b, p.url());
     await testAtlas(b, p.url(), errors, shots);
     await testEvents(b, p.url(), errors, shots);
     await testDiscovery(b, p.url(), errors, shots);
@@ -410,17 +410,28 @@ const { chromium } = require('playwright'),
   process.exitCode = 1;
 });
 
-async function testTreeSwitch(browser, url) {
-  const p = await browser.newPage();
-  await p.goto(url + '#tree');
-  await p.evaluate(() => document.fonts.ready);
+async function testMenuSwitch(browser, url) {
+  const p = await browser.newPage({ viewport: { width: 390, height: 820 } });
   // A small mouse movement inside the same tab should still activate it.
+  async function clickWithMovement(link) {
+    const { x, y, width, height } = await link.boundingBox();
+    await p.mouse.move(x + width / 2, y + height / 2);
+    await p.mouse.down();
+    await p.mouse.move(x + width / 2 + 6, y + height / 2, { steps: 4 });
+    await p.mouse.up();
+  }
+  await p.goto(url + '#events');
+  await p.evaluate(() => document.fonts.ready);
+  const more = p.locator('#nav a[href="#more"]');
+  await more.hover();
+  assert.deepEqual(await p.locator('#nav a').evaluateAll(links =>
+    links.filter(a => getComputedStyle(a).backgroundImage !== 'none').map(a => a.hash)
+  ), ['#events']);
+  await clickWithMovement(more);
+  await p.locator('#nav a[href="#more"][aria-current]').waitFor({ timeout: 2000 });
+  await p.locator('#nav a[href="#tree"]').click();
   const tab = p.locator('#root > .chips a[href="#tree/close"]');
-  const { x, y, width, height } = await tab.boundingBox();
-  await p.mouse.move(x + width / 2, y + height / 2);
-  await p.mouse.down();
-  await p.mouse.move(x + width / 2 + 6, y + height / 2, { steps: 4 });
-  await p.mouse.up();
+  await clickWithMovement(tab);
   await p.locator('#nearby').waitFor({ timeout: 2000 });
   assert(await tab.evaluate(a => a.classList.contains('active')));
   await p.close();

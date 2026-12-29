@@ -1020,7 +1020,7 @@ async function render() {
   $('#nav').innerHTML = Object.entries(menu)
     .map(
       ([k, v]) =>
-        '<a href="#' +
+        '<a draggable="false" href="#' +
         k +
         '" ' +
         (current === k ? 'aria-current="page"' : '') +

@@ -443,8 +443,12 @@ nav#nav {
   font-weight: 550;
   border-top: 3px solid transparent;
 }
-#nav a[aria-current],
-#nav a:hover {
+@media (hover: hover) {
+  #nav a:hover {
+    color: var(--accent);
+  }
+}
+#nav a[aria-current] {
   color: var(--accent);
   border-color: var(--gold);
   background: linear-gradient(var(--tint), transparent);
