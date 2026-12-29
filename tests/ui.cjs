@@ -1171,9 +1171,11 @@ async function testAtlas(browser,url,errors,shots) {
   await p.locator('#worldInfo .plateButton').waitFor();
   assert.equal(await p.locator('.mapFrame').getAttribute('data-scale'),'2');
   await p.goBack();
+  await p.waitForFunction(() => root.dataset.route === '#tree/worlds');
   await p.locator('.worldList a').last().press('Enter');
   await p.locator('#worldInfo [data-plate=muspelheim]').waitFor();
   await p.goBack();
+  await p.waitForFunction(() => root.dataset.route === '#tree/worlds');
   assert(await p.locator('.worldList a').last().evaluate(a => document.activeElement === a));
   for (const id of await p.evaluate(() => Object.keys(worldPoints))) {
     await route('tree/worlds/' + id);

@@ -49,9 +49,9 @@
   justify-items: start;
   align-content: center;
   padding: 14px;
-  background: var(--card);
+  background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 8px;
   color: var(--ink);
   gap: 4px;
   width: 100%;
@@ -87,8 +87,7 @@
   text-align: center;
   padding: 8px 0;
   color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
 .training .tr-calendar .tr-day,

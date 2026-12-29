@@ -1,22 +1,50 @@
-const base=self.registration.scope;
-const urls=SHELL.map(path=>new URL(path,base).href);
-self.addEventListener('install',event=>event.waitUntil((async()=>{
- const cache=await caches.open(VERSION);
- await Promise.all(urls.map(async url=>{
-   const response=await fetch(url,{cache:'reload'});
-   if(!response.ok)throw Error('Missing '+url);
-   await cache.put(url,response)
- }));
- await self.skipWaiting()
+const base = self.registration.scope;
+const prefix = 'yggtree:' + base + ':';
+const shell = prefix + VERSION;
+const collection = prefix + 'originals';
+const urls = new Set(SHELL.map(file => new URL(file, base).href));
+const images = new Set(Object.keys(ORIGINALS).map(file => new URL(file, base).href));
+
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open(shell);
+  // addAll commits the batch only after all responses succeed.
+  await cache.addAll([...urls].map(url => new Request(url, { cache: 'reload' })));
+  await self.skipWaiting();
 })()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const key of await caches.keys())if(key.startsWith('yggtree-')&&key!==VERSION)await caches.delete(key);
- await self.clients.claim()
+
+async function obsolete(key) {
+  if (key.startsWith(prefix))
+    return key !== shell && /^shell-[a-f0-9]{14}$/.test(key.slice(prefix.length));
+  // Before 06 the version had no scope. Only retire a legacy atlas at this URL.
+  if (key !== 'yggtree-2e2196346498ae') return false;
+  const cache = await caches.open(key);
+  const old = await cache.keys();
+  return old.some(r => r.url === base + 'atlas.js') &&
+    old.some(r => r.url === base + 'index.html') && old.every(r => urls.has(r.url));
+}
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (await obsolete(key)) await caches.delete(key);
+  await self.clients.claim();
 })()));
-self.addEventListener('fetch',event=>{
- const req=event.request,u=new URL(req.url);
- if(req.method!=='GET'||!req.url.startsWith(base))return;
- u.hash='';u.search='';
- const path=u.href===base?urls[0]:u.href;
- if(urls.includes(path))event.respondWith(caches.open(VERSION).then(cache=>cache.match(path)).then(hit=>hit||fetch(req)))
+
+self.addEventListener('message', event => {
+  if (event.data === 'inventory')
+    event.ports[0].postMessage({ shell, collection, files: SHELL, originals: ORIGINALS });
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET' || !req.url.startsWith(base)) return;
+  const url = new URL(req.url);
+  const savedOnly = url.searchParams.has('saved');
+  url.hash = url.search = '';
+  const path = url.href === base ? base + 'index.html' : url.href;
+  if (urls.has(path)) {
+    event.respondWith(caches.match(path, { cacheName: shell }).then(hit => hit || fetch(req)));
+  } else if (images.has(path)) {
+    // A repair must bypass any incomplete or obsolete cached copy.
+    if (req.headers.has('X-Yggtree-Download')) return;
+    event.respondWith(caches.match(path, { cacheName: collection }).then(hit =>
+      hit || (savedOnly ? Response.error() : fetch(req, { cache: 'no-store' }))));
+  }
 });

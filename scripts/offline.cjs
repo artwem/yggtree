@@ -12,6 +12,7 @@ const shell = [
   'events.js',
   'atlas.js',
   ...fs.readdirSync('assets').filter(file => /^plate-v1-[a-z]+\.webp$/.test(file)).sort().map(file => 'assets/' + file),
+  'collection.js',
   'visual.js',
   'visual.css',
   'assets/sagas.webp',
@@ -47,17 +48,29 @@ const shell = [
   'assets/faces4.webp',
   'assets/tree.svg',
 ];
+const originals = {};
+for (const { optional } of require('../docs/plan/05-register.json').entries) {
+  if (!optional) continue;
+  const { file, bytes } = optional;
+  if (!/^assets\/original-v\d+-[a-z]+\.webp$/.test(file) || shell.includes(file))
+    throw Error('Invalid original: ' + file);
+  const data = fs.readFileSync(file);
+  if (data.length !== bytes) throw Error('Update the atlas register: ' + file);
+  originals[file] = { bytes, sha256: crypto.createHash('sha256').update(data).digest('hex') };
+}
+const inventory = JSON.stringify(originals);
 const hash = crypto.createHash('sha256');
 for (const file of shell) hash.update(fs.readFileSync(file));
 const src = fs.readFileSync('scripts/worker.txt', 'utf8');
-hash.update(src);
+hash.update(src).update(JSON.stringify(shell)).update(inventory);
 fs.writeFileSync(
   'sw.js',
-  "const VERSION='yggtree-" +
+  "const VERSION='shell-" +
     hash.digest('hex').slice(0, 14) +
     "';\nconst SHELL=" +
     JSON.stringify(shell) +
     ';\n' +
+    'const ORIGINALS=' + inventory + ';\n' +
     src,
 );
 console.log(shell.length, 'offline assets');

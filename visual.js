@@ -49,27 +49,6 @@ window.visuals = (() => {
     paint();
   }
   let install;
-  async function offline(box) {
-    const status = box.querySelector('[role=status]');
-    status.textContent = 'Проверяем доступность офлайн…';
-    try {
-      if (!navigator.serviceWorker) throw Error();
-      const ready = () => {
-        status.textContent = navigator.serviceWorker.controller
-          ? 'Атлас готов к работе офлайн'
-          : 'Загружаем атлас для работы офлайн…';
-      };
-      ready();
-      if (!navigator.serviceWorker.controller)
-        navigator.serviceWorker.addEventListener('controllerchange', ready, { once: true });
-      const storage = await navigator.storage?.estimate?.();
-      if (storage)
-        box.querySelector('small').textContent =
-          'Данные сайта в браузере · ' + (storage.usage / 1048576).toFixed(1) + ' МБ';
-    } catch {
-      status.textContent = 'Не удалось проверить офлайн-режим';
-    }
-  }
   function installation() {
     const action = document.getElementById('installAtlas');
     if (!action) return;
@@ -103,7 +82,7 @@ window.visuals = (() => {
         )
         .join('') +
       '</div><p class="lead sample">Ветви Иггдрасиля простираются над девятью мирами.</p>' +
-      '<h2>Приложение</h2><p role="status"></p><small></small><p id="installAtlas"></p>';
+      '<h2>Приложение</h2><section id="offline"></section><p id="installAtlas"></p>';
     box.onchange = ({ target }) => {
       const key = target.name;
       if (key === 'theme') S.theme = target.value;
@@ -112,7 +91,7 @@ window.visuals = (() => {
       apply();
     };
     installation();
-    offline(box);
+    showCollection(box.querySelector('#offline'));
   }
   const modes = { gallery: 'Галерея', cards: 'Карточки', list: 'Список' };
   function views() {
@@ -346,8 +325,7 @@ window.visuals = (() => {
       }
     };
     original.onerror = fallback;
-    if (navigator.onLine) original.src = plateFile(id,true);
-    else queueMicrotask(fallback);
+    original.src = plateFile(id,true) + (navigator.onLine ? '' : '?saved');
   }
   function show(items, index, event, atlas = false) {
     const isScene = !!event;

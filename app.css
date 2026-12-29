@@ -348,6 +348,18 @@ small,
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.panel .panel:not(a, button) {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding-inline: 0;
+}
+:is(button:enabled, a, summary):active {
+  filter: brightness(.84);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .panel.row {
   display: flex;
 }
@@ -416,7 +428,6 @@ nav#nav {
   width: 100%;
   display: flex;
   justify-content: center;
-  box-shadow: 0 -4px 20px #13282208;
   padding-bottom: env(safe-area-inset-bottom);
 }
 #nav a {
@@ -809,7 +820,6 @@ summary {
 .canvas {
   background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 18px 18px;
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .treeHint {
   margin-top: 10px;
@@ -820,7 +830,6 @@ summary {
   justify-content: center;
   align-items: center;
   gap: 4px;
-  box-shadow: 0 2px 6px #10282212;
   color: var(--ink);
   font: 1rem/1.2 Golos, system-ui, sans-serif;
   padding: 5px;
