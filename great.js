@@ -282,10 +282,11 @@ function greatTree(host, initial) {
         </div>
       </div>
       <div class="gtZoom"><button aria-label="Уменьшить">−</button><button>Целиком</button><button aria-label="Увеличить">+</button></div>
+      <div class="gtFocus" hidden><button title="Открыть сведения о персонаже"></button><button aria-label="Снять выделение">×</button></div>
       <button class="gtMini" aria-label="Переместиться по мини-карте"><canvas width="210" height="143"></canvas><i></i></button>
       <aside hidden></aside>
     </section>
-    <p class="muted">Приближайте колесом или двумя пальцами. Выберите портрет, чтобы увидеть связи. Дети расположены выше родителей. Ветви Иггдрасиля служат фоном.</p>`;
+    <p class="muted">Выберите портрет и нажмите «Вписать связи», чтобы увидеть всех связанных с ним персонажей. Нажмите на пустое место или ×, чтобы вернуться к остальным. Дети расположены выше родителей.</p>`;
   const q = (s) => host.querySelector(s),
     port = q('.gtPort'),
     world = q('.gtWorld'),
@@ -325,6 +326,14 @@ function greatTree(host, initial) {
   const maxZoom = 1;
   const title = q('.gtTitle');
   const [minus, home, plus] = host.querySelectorAll('.gtZoom button');
+  const focusBar = q('.gtFocus');
+  const connected = new Set();
+  let compact = saved?.compact ?? false;
+  let fittingLinks = saved?.fittingLinks ?? false;
+  function showDetails() {
+    panel.hidden = !selected || compact;
+    focusBar.hidden = !selected || !compact;
+  }
   function paint() {
     const w = port.clientWidth,
       h = port.clientHeight;
@@ -332,18 +341,20 @@ function greatTree(host, initial) {
     z = clamp(z, fit(), maxZoom);
     minus.disabled = z <= fit();
     plus.disabled = z >= maxZoom;
-    cx = W * z <= w + 0.01 ? W / 2 : clamp(cx, 0, W);
-    cy = H * z <= h + 0.01 ? H / 2 : clamp(cy, 0, H);
+    cx = !fittingLinks && W * z <= w + 0.01 ? W / 2 : clamp(cx, 0, W);
+    cy = !fittingLinks && H * z <= h + 0.01 ? H / 2 : clamp(cy, 0, H);
     const gap = (h - H * z) / 2;
     title.hidden = !!selected || gap < 64;
     title.style.height = gap >= 64 ? gap + 'px' : '0px';
     world.style.transform = `translate(${w / 2 - cx * z}px,${h / 2 - cy * z}px) scale(${z})`;
-    world.classList.toggle('far', z < 0.32);
+    world.classList.toggle('far', z < (selected ? 0.27 : 0.32));
     world.classList.toggle('tiny', z < 0.145);
 
     world.classList.toggle('near', z >= 0.86);
     world.style.setProperty('--boost', clamp(0.53 / z, 1, 3.8));
-    mini.hidden = z <= fit() + 0.001;
+    world.style.setProperty('--portrait-scale', clamp(0.4 / z, 1, 1.48));
+    world.style.setProperty('--link-width', Math.max(6, 1.8 / z));
+    mini.hidden = z <= fit() + 0.001 || (!!selected && compact);
     q('.gtMini i').style.cssText =
       `left:${((cx - w / 2 / z) / W) * 100}%;top:${((cy - h / 2 / z) / H) * 100}%;width:${(w / z / W) * 100}%;height:${(h / z / H) * 100}%`;
     clearTimeout(timer);
@@ -352,36 +363,44 @@ function greatTree(host, initial) {
     }, 180);
   }
   function remember() {
-    saveTree({ great: { cx, cy, z, selected, layers: [...active] } });
+    saveTree({ great: { cx, cy, z, selected, compact, fittingLinks, layers: [...active] } });
   }
   function zoom(scale, x = 0, y = 0) {
+    fittingLinks = false;
     world.classList.remove('flying');
     const next = clamp(scale, fit(), maxZoom);
+    if (selected && !compact && next < z) {
+      compact = true;
+      showDetails();
+    }
     cx += x * (1 / z - 1 / next);
     cy += y * (1 / z - 1 / next);
     z = next;
     paint();
   }
   function highlight() {
-    const focus = nodes.get(selected),
-      lit = new Set([focus]);
+    const focus = nodes.get(selected);
+    connected.clear();
+    if (focus) connected.add(focus);
     for (const { a, b, kind, path } of edges.values()) {
       const on = active.has(kind) && (!focus || a === focus || b === focus);
       path.style.display = on ? '' : 'none';
       if (on && focus) {
-        lit.add(a);
-        lit.add(b);
+        connected.add(a);
+        connected.add(b);
       }
     }
     world.classList.toggle('picked', !!focus);
     for (const n of nodes.values()) {
-      n.btn.classList.toggle('dim', !!focus && !lit.has(n));
+      n.btn.hidden = !!focus && !connected.has(n);
       n.btn.classList.toggle('chosen', n === focus);
       n.btn.setAttribute('aria-pressed', String(n === focus));
     }
-    panel.hidden = !focus;
+    home.textContent = focus ? 'Вписать связи' : 'Целиком';
+    showDetails();
     if (!focus) return;
     const { e, links } = focus;
+    focusBar.firstElementChild.textContent = nameOf(e);
     panel.innerHTML = `<button aria-label="Закрыть" class="gtClose">×</button>${art(e)}<h2>${esc(nameOf(e))}</h2><small>${esc(e.role)}</small>
       <p>${esc(e.desc)}</p>
       ${eligible(e) ? `<a href="#person/${e.id}">Полная карточка ↗</a>` : ''}
@@ -397,6 +416,7 @@ function greatTree(host, initial) {
       world.ontransitionend = () => world.classList.remove('flying');
     }
     selected = nodes.has(id) ? id : '';
+    if (move || !selected) compact = fittingLinks = false;
     highlight();
     if (selected && move) {
       const n = nodes.get(id);
@@ -405,10 +425,25 @@ function greatTree(host, initial) {
       cx = n.x + (bottom ? 0 : panel.offsetWidth / 2 / z);
       cy = n.y + (bottom ? panel.offsetHeight / 2 / z : 0);
     }
-    paint();
+    if (fittingLinks) reset();
+    else paint();
   }
   function reset() {
     world.classList.remove('flying');
+    if (selected) {
+      compact = fittingLinks = true;
+      showDetails();
+      const xs = [...connected].map(n => n.x);
+      const ys = [...connected].map(n => n.y);
+      const left = Math.min(...xs), right = Math.max(...xs);
+      const top = Math.min(...ys), bottom = Math.max(...ys);
+      cx = (left + right) / 2;
+      cy = (top + bottom) / 2;
+      z = Math.min(maxZoom, (port.clientWidth - 24) / (right - left + 240),
+        (port.clientHeight - 140) / (bottom - top + 320));
+      paint();
+      return;
+    }
     cx = W / 2;
     cy = H / 2;
     z = fit();
@@ -416,6 +451,8 @@ function greatTree(host, initial) {
   }
   minus.onclick = () => zoom(z / 1.5);
   home.onclick = reset;
+  focusBar.firstElementChild.onclick = () => select(selected);
+  focusBar.lastElementChild.onclick = () => select('');
   plus.onclick = () => zoom(z * 1.5);
   mini.onclick = (e) => {
     const rect = mini.getBoundingClientRect();
@@ -438,6 +475,7 @@ function greatTree(host, initial) {
     }
     syncAllLayers();
     highlight();
+    if (fittingLinks) reset();
     remember();
   };
   const search = q('.gtFind input'),
@@ -472,6 +510,7 @@ function greatTree(host, initial) {
   });
   port.onkeydown = (e) => {
     const step = 100 / z;
+    if (e.key.startsWith('Arrow')) fittingLinks = false;
     switch (e.key) {
       case 'ArrowRight':
         cx += step;
@@ -507,6 +546,7 @@ function greatTree(host, initial) {
   world.onfocusin = (e) => {
     const n = nodes.get(e.target.dataset.who);
     if (n && e.target.matches(':focus-visible')) {
+      fittingLinks = false;
       cx = n.x;
       cy = n.y;
       z = Math.max(z, 0.7);
@@ -566,7 +606,8 @@ function greatTree(host, initial) {
     if (!port.isConnected) return observer.disconnect();
     if (z === min) z = fit();
     min = fit();
-    paint();
+    if (fittingLinks) reset();
+    else paint();
   });
   observer.observe(port);
 }

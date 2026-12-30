@@ -500,8 +500,28 @@ async function testPedigree(browser, url, errors) {
   assert(await treeTitle.isVisible());
   await p.locator('.gtFind input').fill('Локи');
   await p.locator('.gtFind input').press('Enter');
+  const personalLines = await visibleLines();
+  assert(personalLines > 0 && personalLines < beforeToggle);
+  assert.equal(await p.locator('.gtNode[data-who=thor]').isVisible(), false);
+  await p.locator('.gtZoom button').first().tap();
+  assert.equal(await visibleLines(), personalLines);
+  await p.getByRole('button', {name:'Вписать связи'}).tap();
+  await allLayers.tap();
+  assert(await visibleLines() > personalLines);
+  assert.equal(await p.locator('.gtNode.chosen').getAttribute('data-who'), 'loki');
+  const withinMap = await map.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return [...el.querySelectorAll('.gtNode:not([hidden])')].every(node => {
+      const b = node.getBoundingClientRect();
+      return b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom;
+    });
+  });
+  assert(withinMap);
+  await p.locator('.gtFocus button').first().tap();
   await p.locator('.gtMap aside [data-who=fenrir]').first().tap();
   assert.equal(await p.locator('.gtNode.chosen').getAttribute('data-who'), 'fenrir');
+  await p.locator('.gtClose').tap();
+  assert.equal(await p.locator('.gtNode[hidden]').count(), 0);
   assert.equal(await p.evaluate(() => S.safe), 2);
   await p.evaluate(() => { S.safe = 0; });
   const canvas = p.locator('.canvas').first();

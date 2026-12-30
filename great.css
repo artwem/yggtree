@@ -24,6 +24,7 @@
 }
 .gtFind div,
 .gtMap aside,
+.gtFocus,
 .gtZoom {
   position: absolute;
   z-index: 4;
@@ -145,9 +146,12 @@
   stroke-width: 4;
   opacity: 0.85;
 }
-.gtWorld.picked svg {
-  stroke-width: 6;
+.gtWorld.picked > svg {
+  stroke-width: var(--link-width);
   opacity: 1;
+}
+.gtWorld.picked canvas {
+  opacity: 0.48;
 }
 .gtWorld.far:not(.picked) svg {
   opacity: 0.22;
@@ -199,9 +203,6 @@
 .near .gtNode small {
   display: block;
 }
-.gtNode.dim {
-  opacity: 0.28;
-}
 .gtNode:hover,
 .gtNode.chosen,
 .gtNode:focus-visible {
@@ -211,20 +212,44 @@
     0 0 0 7px #ffe4a0,
     0 0 42px 12px #ffd779;
 }
-.far .gtNode:not(.major):not(.chosen):not(:hover):not(:focus-visible) {
+.far:not(.picked) .gtNode:not(.major):not(:hover):not(:focus-visible) {
   background: radial-gradient(#ffe197 10%, #d1ac6270 15%, transparent 42%);
   box-shadow: none;
   border: 0;
 }
-.far .gtNode:not(.major):not(.chosen):not(:hover):not(:focus-visible) > * {
+.far:not(.picked) .gtNode:not(.major):not(:hover):not(:focus-visible) > * {
   visibility: hidden;
 }
-.far .gtNode:is(.major, .chosen, :hover, :focus-visible) {
+.far:not(.picked) .gtNode:is(.major, :hover, :focus-visible) {
   transform: translate(-50%, -50%) scale(var(--boost));
   z-index: 1;
 }
 .far .gtNode b {
   font-size: 26px;
+}
+.picked .gtNode {
+  transform: translate(-50%, -50%) scale(var(--portrait-scale));
+}
+.picked.far .gtNode:not(:hover):not(:focus-visible) b {
+  display: none;
+}
+.picked.far .gtNode:is(:hover, :focus-visible) {
+  transform: translate(-50%, -50%) scale(var(--boost));
+  z-index: 3;
+}
+.gtFocus:not([hidden]) {
+  display: flex;
+  align-items: center;
+  top: 10px;
+  left: 12px;
+  padding: 0 4px;
+}
+.gtFocus button:first-child {
+  font-weight: 600;
+}
+.gtFocus button:last-child {
+  font-size: 22px;
+  padding: 3px 10px;
 }
 .gtZoom {
   left: 12px;
@@ -342,12 +367,12 @@
   max-width: 58%;
   text-align: right;
 }
-.gtWorld.tiny
+.gtWorld.tiny:not(.picked)
   .gtNode:is([data-who='brokk'], [data-who='volsung']):not(:hover):not(:focus-visible):not(.chosen) {
   transform: translate(-50%, -50%);
   opacity: 0.4;
 }
-.gtWorld.tiny .gtNode:is([data-who='brokk'], [data-who='volsung']) b {
+.gtWorld.tiny:not(.picked) .gtNode:is([data-who='brokk'], [data-who='volsung']) b {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
