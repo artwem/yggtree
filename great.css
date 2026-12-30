@@ -1,0 +1,369 @@
+.gtTools,
+.gtZoom,
+.gtMap aside button[data-who] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gtTools {
+  margin: 14px 0 10px;
+  flex-wrap: wrap;
+}
+.gtTools small {
+  color: var(--muted);
+  margin-left: auto;
+}
+.gtFind {
+  position: relative;
+  flex: 1;
+  max-width: 330px;
+  min-width: 120px;
+}
+.gtFind input {
+  width: 100%;
+}
+.gtFind div,
+.gtMap aside,
+.gtZoom {
+  position: absolute;
+  z-index: 4;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px #0003;
+}
+.gtFind div {
+  top: 100%;
+  margin-top: 5px;
+  width: min(320px, 86vw);
+  max-height: 45vh;
+  overflow: auto;
+}
+.gtLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 5px 14px;
+  border-bottom: 1px solid #e4c89140;
+  border-radius: 18px 18px 0 0;
+  background: #102927;
+  color: #f5f0df;
+  font-size: 14px;
+}
+.gtLegend strong {
+  color: #e4c891;
+}
+.gtLegend label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  cursor: pointer;
+  color: #b5c5c0;
+}
+.gtLegend label.gtAll {
+  font-weight: 600;
+  color: #e4c891;
+}
+.gtLegend label:has(:checked), .gtLegend label:hover {
+  color: #fff5d8;
+}
+.gtLegend input[type='checkbox'] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: #e4c891;
+  color-scheme: dark;
+  cursor: pointer;
+}
+.gtLegend input:not(:checked) + .gtSample {
+  opacity: .5;
+}
+.gtSample {
+  width: 26px;
+  height: 14px;
+  background: #102927;
+  border-radius: 4px;
+}
+.gtLegend + .gtMap {
+  border-radius: 0 0 18px 18px;
+}
+.gtMap aside i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #0003;
+}
+.gtFind button,
+.gtMap aside button[data-who] {
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+}
+.gtFind button:hover,
+.gtMap aside button[data-who]:hover {
+  background: var(--tint);
+}
+.gtFind button small,
+.gtMap aside small {
+  display: block;
+  color: var(--muted);
+  margin-left: auto;
+}
+.gtMap {
+  height: clamp(420px, 72dvh, 1000px);
+  position: relative;
+  isolation: isolate;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #061516;
+}
+.gtPort {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.gtPort:active {
+  cursor: grabbing;
+}
+.gtWorld,
+.gtWorld canvas,
+.gtWorld svg {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+.gtWorld svg {
+  fill: none;
+  stroke-width: 4;
+  opacity: 0.85;
+}
+.gtWorld.picked svg {
+  stroke-width: 6;
+  opacity: 1;
+}
+.gtWorld.far:not(.picked) svg {
+  opacity: 0.22;
+}
+.gtNode {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 98px;
+  height: 98px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff3cb;
+  background: #142521;
+  border: 4px solid #dfb86e;
+  box-shadow:
+    0 0 0 4px #0e201f,
+    0 0 0 6px #b19d68,
+    0 8px 18px #0009;
+}
+.gtNode .print,
+.gtNode .monogram,
+.gtMap aside .print,
+.gtMap aside .monogram {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.gtNode b,
+.gtNode small {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #091e1df5;
+  color: #ffefc8;
+  font: 600 23px/1.2 var(--serif);
+  width: max-content;
+  max-width: 174px;
+  padding: 3px 9px;
+  border-radius: 10px;
+}
+.gtNode small {
+  display: none;
+  top: calc(100% + 41px);
+  font: 16px/1.18 sans-serif;
+  color: #e3e7d9;
+  max-width: 170px;
+}
+.near .gtNode small {
+  display: block;
+}
+.gtNode.dim {
+  opacity: 0.28;
+}
+.gtNode:hover,
+.gtNode.chosen,
+.gtNode:focus-visible {
+  opacity: 1;
+  z-index: 1;
+  box-shadow:
+    0 0 0 7px #ffe4a0,
+    0 0 42px 12px #ffd779;
+}
+.far .gtNode:not(.major):not(.chosen):not(:hover):not(:focus-visible) {
+  background: radial-gradient(#ffe197 10%, #d1ac6270 15%, transparent 42%);
+  box-shadow: none;
+  border: 0;
+}
+.far .gtNode:not(.major):not(.chosen):not(:hover):not(:focus-visible) > * {
+  visibility: hidden;
+}
+.far .gtNode:is(.major, .chosen, :hover, :focus-visible) {
+  transform: translate(-50%, -50%) scale(var(--boost));
+  z-index: 1;
+}
+.far .gtNode b {
+  font-size: 26px;
+}
+.gtZoom {
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  padding: 2px;
+  gap: 0;
+}
+.gtZoom button {
+  font-size: 14px;
+  padding: 6px 12px;
+}
+.gtZoom button:first-child,
+.gtZoom button:last-child {
+  font-size: 23px;
+}
+.gtMini {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 126px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dbbd7b;
+  border-radius: 8px;
+}
+.gtMini canvas {
+  width: 100%;
+  display: block;
+}
+.gtMini i {
+  position: absolute;
+  border: 1px solid #ffe6a0;
+  background: #ffe6a035;
+}
+.gtMap aside {
+  right: 12px;
+  top: 12px;
+  width: 300px;
+  max-height: calc(100% - 124px);
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.gtMap aside :is(.print, .monogram) {
+  width: 58px;
+  height: 58px;
+  float: left;
+  margin-right: 12px;
+}
+.gtMap aside h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.gtMap aside h3 {
+  margin: 12px 0 0;
+}
+.gtMap aside p {
+  clear: both;
+  padding-top: 10px;
+  font-size: 15px;
+}
+.gtClose {
+  float: right;
+  font-size: 24px;
+  padding: 0 6px;
+}
+@media (max-width: 700px) {
+  .gtLegend {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    font-size: 12px;
+    gap: 0 6px;
+    padding: 8px 10px 4px;
+  }
+  .gtLegend .gtSample {
+    width: 22px;
+    flex: none;
+  }
+  .gtTools small {
+    width: 100%;
+  }
+  .gtMap {
+    height: 68dvh;
+    min-height: 390px;
+  }
+  .gtMap aside {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    width: 100%;
+    max-height: 43%;
+  }
+  .gtMini {
+    width: 88px;
+  }
+  .gtMap:has(aside:not([hidden])) .gtZoom {
+    bottom: auto;
+    top: 8px;
+    left: 8px;
+  }
+  .gtMap:has(aside:not([hidden])) .gtMini {
+    display: none;
+  }
+}
+
+.gtTools {
+  scroll-margin-top: 12px;
+}
+.gtMap aside button[data-who] small {
+  max-width: 58%;
+  text-align: right;
+}
+.gtWorld.tiny
+  .gtNode:is([data-who='brokk'], [data-who='volsung']):not(:hover):not(:focus-visible):not(.chosen) {
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+}
+.gtWorld.tiny .gtNode:is([data-who='brokk'], [data-who='volsung']) b {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gtWorld.flying {
+    transition: transform 0.32s ease-out;
+  }
+}
+@media (max-width: 700px) {
+  .gtMap:has(.gtWorld.tiny):not(:has(.gtWorld.picked))::before {
+    content: 'Великое древо';
+    position: absolute;
+    top: 10%;
+    width: 100%;
+    text-align: center;
+    color: #e4c891;
+    font: 600 24px var(--serif);
+    letter-spacing: 0.08em;
+    pointer-events: none;
+  }
+  .gtMap {
+    height: clamp(360px, calc(100dvh - 320px), 600px);
+  }
+}

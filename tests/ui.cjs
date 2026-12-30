@@ -455,6 +455,44 @@ async function testPedigree(browser, url, errors) {
     await p.waitForTimeout(100);
   }
   const swipe = (x, y, dy) => gesture([0, .3, .7, 1].map(k => [[x, y + dy * k]]));
+  await p.evaluate(() => {
+    S.safe = 2;
+    S.read = [];
+    go('tree', 'great');
+  });
+  const map = p.locator('.gtPort');
+  await map.waitFor();
+  const parentLayer = p.locator('.gtLegend label:has(input[value="parent"])');
+  const lines = p.locator('.gtWorld > svg path');
+  // Vertical paths have zero bounding width even when their stroke is visible.
+  const visibleLines = () => lines.evaluateAll(paths => paths.filter(el => getComputedStyle(el).display !== 'none').length);
+  const beforeToggle = await visibleLines();
+  await parentLayer.tap();
+  assert(await visibleLines() < beforeToggle);
+  await parentLayer.tap();
+  assert.equal(await visibleLines(), beforeToggle);
+  const allLayers = p.locator('.gtAll input');
+  assert(await allLayers.evaluate(box => box.indeterminate));
+  await allLayers.tap();
+  assert.equal(await visibleLines(), await lines.count());
+  await allLayers.tap();
+  assert.equal(await visibleLines(), 0);
+  await parentLayer.tap();
+  assert(await allLayers.evaluate(box => box.indeterminate));
+  await map.evaluate(el => el.scrollIntoView({block:'center'}));
+  assert.equal(await p.locator('.gtNode').count(), await p.evaluate(() =>
+    DATA.filter(e => ['Боги','Великаны','Существа','Герои'].includes(e.kind)).length));
+  const scale = () => p.locator('.gtWorld').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+  const startScale = await scale();
+  const rect = await map.boundingBox(), y = rect.y + rect.height / 2;
+  await gesture([30, 55, 80, 110].map(d => [[180-d,y],[180+d,y]]));
+  assert(await scale() > startScale * 2);
+  await p.locator('.gtFind input').fill('Локи');
+  await p.locator('.gtFind input').press('Enter');
+  await p.locator('.gtMap aside [data-who=fenrir]').first().tap();
+  assert.equal(await p.locator('.gtNode.chosen').getAttribute('data-who'), 'fenrir');
+  assert.equal(await p.evaluate(() => S.safe), 2);
+  await p.evaluate(() => { S.safe = 0; });
   const canvas = p.locator('.canvas').first();
   async function bounds() {
     await p.waitForFunction(() => {

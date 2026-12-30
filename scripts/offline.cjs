@@ -23,6 +23,8 @@ const shell = [
     ['latin', 'cyrillic'].map((subset) => 'assets/' + font + '-' + subset + '.woff2'),
   ),
   'tree.js',
+  'great.js',
+  'great.css',
   'study.js',
   'books.js',
   'data.js',

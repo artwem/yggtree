@@ -65,16 +65,16 @@ function isKin(a, k, b) {
 }
 const onlyKin =
   /^(?:Отец|Мать|Родич|Родители|Брат|Сестра|Дядя|Сёстры|Внук|Дед|Отчим|Сыновья|Дочь|Сын|Племянник|Пасынок|Жена|Муж)$/;
-function relations(id, all, index = kinship()) {
+function relations(id, all, index = kinship(), include = eligible, stories = S.safe !== 2) {
   const e = db[id];
   if (!e) return [];
-  const out = (index.records.get(id) || []).filter(([, i]) => eligible(db[i]));
+  const out = (index.records.get(id) || []).filter(([, i]) => include(db[i]));
   function add(k, i) {
-    if (i === id || !db[i] || !eligible(db[i]) || out.some(([l, j]) => j === i && l === k)) return;
+    if (i === id || !db[i] || !include(db[i]) || out.some(([l, j]) => j === i && l === k)) return;
     out.push([k, i, []]);
   }
   if (all) {
-    if (S.safe !== 2)
+    if (stories)
       for (const [label, b] of e.links) {
         if (
           isKin(id, label, b) ||
@@ -88,7 +88,7 @@ function relations(id, all, index = kinship()) {
       if (set.has(id)) add('Живёт в', world);
       if (world === id) for (const i of set) if (!out.some((r) => r[1] === i)) add('Обитатель', i);
     }
-    if (S.safe !== 2) {
+    if (stories) {
       if (e.world && !out.some((r) => r[1] === e.world)) add('Связанный мир', e.world);
       for (const x of DATA) {
         if (x.id === id || out.some((r) => r[1] === x.id)) continue;
@@ -216,6 +216,7 @@ function renderTree(root, mode = 'family', id) {
     close: 'Ближайшая семья',
     branches: 'По родам',
     graph: 'Общее древо',
+    great: 'Великое древо',
     worlds: 'Иггдрасиль',
     path: 'Как связаны',
   };
@@ -225,11 +226,12 @@ function renderTree(root, mode = 'family', id) {
       .map(
         ([m, t]) =>
           '<a href="#tree/' + m + '" draggable="false" class="chip ' + (mode === m ? 'active' : '') + '">' +
-          icon(({family:'people',close:'people',branches:'tree',graph:'tree',worlds:'compass',path:'link'})[m]) + t + '</a>',
+          icon(({family:'people',close:'people',branches:'tree',graph:'tree',great:'tree',worlds:'compass',path:'link'})[m]) + t + '</a>',
       )
       .join('') +
     '</div><div id="view"></div>';
   let v = $('#view');
+  if (mode === 'great') return greatTree(v, id);
   if (!ids.size) {
     v.innerHTML = empty('Пока нет доступных записей.');
     return;
