@@ -273,6 +273,7 @@ function greatTree(host, initial) {
         .join('')}
     </div>
     <section class="gtMap" aria-label="Великое древо">
+      <div class="gtTitle" aria-hidden="true" hidden>Великое древо</div>
       <div class="gtPort" tabindex="0" aria-label="Стрелки для перемещения, плюс и минус для масштаба">
         <div class="gtWorld" style="width:${W}px;height:${H}px">
           <canvas width="${W}" height="${H}"></canvas>
@@ -321,13 +322,21 @@ function greatTree(host, initial) {
     timer;
   const fit = () => Math.min(port.clientWidth / W, port.clientHeight / H);
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const maxZoom = 1;
+  const title = q('.gtTitle');
+  const [minus, home, plus] = host.querySelectorAll('.gtZoom button');
   function paint() {
     const w = port.clientWidth,
       h = port.clientHeight;
     if (!w || !h) return;
-    z = clamp(z, fit(), 2);
-    cx = clamp(cx, 0, W);
-    cy = clamp(cy, 0, H);
+    z = clamp(z, fit(), maxZoom);
+    minus.disabled = z <= fit();
+    plus.disabled = z >= maxZoom;
+    cx = W * z <= w + 0.01 ? W / 2 : clamp(cx, 0, W);
+    cy = H * z <= h + 0.01 ? H / 2 : clamp(cy, 0, H);
+    const gap = (h - H * z) / 2;
+    title.hidden = !!selected || gap < 64;
+    title.style.height = gap >= 64 ? gap + 'px' : '0px';
     world.style.transform = `translate(${w / 2 - cx * z}px,${h / 2 - cy * z}px) scale(${z})`;
     world.classList.toggle('far', z < 0.32);
     world.classList.toggle('tiny', z < 0.145);
@@ -347,7 +356,7 @@ function greatTree(host, initial) {
   }
   function zoom(scale, x = 0, y = 0) {
     world.classList.remove('flying');
-    const next = clamp(scale, fit(), 2);
+    const next = clamp(scale, fit(), maxZoom);
     cx += x * (1 / z - 1 / next);
     cy += y * (1 / z - 1 / next);
     z = next;
@@ -405,7 +414,6 @@ function greatTree(host, initial) {
     z = fit();
     select('');
   }
-  const [minus, home, plus] = host.querySelectorAll('.gtZoom button');
   minus.onclick = () => zoom(z / 1.5);
   home.onclick = reset;
   plus.onclick = () => zoom(z * 1.5);

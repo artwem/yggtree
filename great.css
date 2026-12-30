@@ -237,6 +237,10 @@
   font-size: 14px;
   padding: 6px 12px;
 }
+.gtZoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .gtZoom button:first-child,
 .gtZoom button:last-child {
   font-size: 23px;
@@ -351,18 +355,17 @@
     transition: transform 0.32s ease-out;
   }
 }
+.gtTitle:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  width: 100%;
+  color: #e4c891;
+  font: 600 24px var(--serif);
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
 @media (max-width: 700px) {
-  .gtMap:has(.gtWorld.tiny):not(:has(.gtWorld.picked))::before {
-    content: 'Великое древо';
-    position: absolute;
-    top: 10%;
-    width: 100%;
-    text-align: center;
-    color: #e4c891;
-    font: 600 24px var(--serif);
-    letter-spacing: 0.08em;
-    pointer-events: none;
-  }
   .gtMap {
     height: clamp(360px, calc(100dvh - 320px), 600px);
   }
