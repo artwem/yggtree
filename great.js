@@ -541,6 +541,7 @@ function greatTree(host, initial) {
   search.oninput = () => {
     const term = norm(search.value);
     results.hidden = !term;
+    if (!term) return results.replaceChildren();
     const matches = people.filter((e) =>
       [e.name, e.s, ...(e.alt || [])].some((s) => s && norm(s).includes(term)),
     );
@@ -552,7 +553,7 @@ function greatTree(host, initial) {
   };
   search.onfocus = search.oninput;
   search.onkeydown = (e) => {
-    if (e.key === 'Enter') results.querySelector('button')?.click();
+    if (e.key === 'Enter' && !e.isComposing && !results.hidden) results.querySelector('button')?.click();
     if (e.key === 'Escape') results.hidden = true;
   };
   host.addEventListener('click', (e) => {

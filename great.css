@@ -259,6 +259,8 @@
   gap: 0;
 }
 .gtZoom button {
+  min-width: 44px;
+  min-height: 44px;
   font-size: 14px;
   padding: 6px 12px;
 }
@@ -317,6 +319,8 @@
   font-size: 15px;
 }
 .gtClose {
+  min-width: 44px;
+  min-height: 44px;
   float: right;
   font-size: 24px;
   padding: 0 6px;

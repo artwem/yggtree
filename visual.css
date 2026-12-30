@@ -775,7 +775,24 @@ body:has(#viewer[open]) {
     box-shadow: 0 0 0 8px #61aa803f;
   }
 }
+@keyframes sheetFade {
+  from { opacity: 0; }
+}
+@keyframes starPulse {
+  50% { transform: scale(1.18); }
+}
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='off']) #sheet[open] {
+    animation: sheetFade .14s ease-out;
+  }
+  :root:not([data-motion='off']) :is(.btn, .chip, .star):enabled:active {
+    scale: .97;
+  }
+  :root:not([data-motion='off']) .star.added .ico {
+    animation: starPulse .2s ease-out;
+  }
+  /* Search replaces the list on each keystroke. Keep matches at full contrast. */
+  [data-motion='full'] .searchGroup .entry { animation: none; }
   [data-motion='full'] :is(.profile, .bk h1, #worldInfo, .entry, .tr-ok) {
     animation: reveal 0.2s ease-out;
   }
@@ -967,12 +984,19 @@ html:has(#sheet[open]) { overflow: hidden; }
   padding-block: 14px;
   z-index: 1;
 }
-#sheet .find { margin: 0 0 14px; }
+#sheet .find { margin: 6px 0 14px; }
 #sheet:has(input) { height: 86dvh; }
 .preview :is(.print, .monogram) { width: 110px; margin: 4px auto 16px; }
 .preview h2 { margin: 6px 0; }
 .preview .btn { justify-content: center; }
-.searchGroup summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+.searchGroup summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+  padding-block: 10px;
+  min-height: 44px;
+}
+#sheet .searchGroup summary { margin-top: -10px; }
 #sheet .searchGroup {
   border: 0;
   border-top: 1px solid var(--line);

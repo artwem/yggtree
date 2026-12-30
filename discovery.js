@@ -89,16 +89,16 @@ async function searchAtlas(out, value, limits) {
   }
 }
 
-// Replace the modal entry on navigation. Back then restores the original page directly.
-function sheet(title, html, opener = document.activeElement) {
+// Previews are transient. Search results have their own Back destination.
+function sheet(title, html, opener = document.activeElement, restoring = false) {
   opener?.focus({ preventScroll: true });
-  rememberPage();
+  if (!restoring) rememberPage();
   const dialog = document.createElement('dialog');
   dialog.id = 'sheet';
   dialog.setAttribute('aria-label', title);
   dialog.innerHTML = `<div class="row spread grip"><b>${esc(title)}</b><button class="chip">Закрыть</button></div>${html}`;
   document.body.append(dialog);
-  history.pushState({ ...history.state, sheet: true }, '');
+  if (!restoring) history.pushState({ ...history.state, sheet: true }, '');
   dialog.showModal();
   dialog.querySelector('button').onclick = () => history.back();
   dialog.onkeydown = e => {
@@ -120,19 +120,31 @@ function sheet(title, html, opener = document.activeElement) {
     if (a.hash === location.hash) return history.back();
     const selection = a.matches('.entry')
       ? [...a.parentElement.querySelectorAll('.entry')].map(x => x.hash.split('/')[1]) : undefined;
+    const input = dialog.querySelector('input[type=search]');
+    if (input) {
+      const groups = [...dialog.querySelectorAll('.searchGroup')];
+      const search = {
+        value: input.value, scroll: dialog.scrollTop, href: a.hash,
+        limits: groups.map(g => g.limit), opened: groups.map(g => g.open),
+      };
+      history.replaceState({ ...history.state, search }, '');
+    }
     dialog.close();
     dialog.remove();
-    history.replaceState({ ready: true, internal: true, selection }, '', a.hash);
+    const state = { ready: true, internal: true, selection };
+    if (input) history.pushState(state, '', a.hash);
+    else history.replaceState(state, '', a.hash);
     render();
   };
   return dialog;
 }
-function openSearch() {
+function openSearch(saved) {
   const dialog = sheet('Поиск · ' + $('#scope').selectedOptions[0].textContent,
     '<label class="find row">' + icon('search') +
-    '<input type="search" maxlength="160" placeholder="Имя, признак или фраза" aria-label="Поиск по атласу" autocomplete="off"></label><section></section>', $('#discover'));
+    '<input type="search" maxlength="160" placeholder="Имя, признак или фраза" aria-label="Поиск по атласу" autocomplete="off"></label><section></section>', $('#discover'), !!saved);
   const input = dialog.querySelector('input');
-  input.oninput = () => searchAtlas(dialog.querySelector('section'), input.value);
+  const out = dialog.querySelector('section');
+  input.oninput = () => searchAtlas(out, input.value);
   dialog.addEventListener('click', e => {
     if (e.target.matches('[data-clue]')) {
       input.value = e.target.textContent;
@@ -140,8 +152,21 @@ function openSearch() {
       input.focus();
     }
   });
-  input.oninput();
-  input.focus();
+  if (!saved) {
+    input.oninput();
+    input.focus();
+    return;
+  }
+  input.value = saved.value;
+  const ready = searchAtlas(out, saved.value, saved.limits);
+  const request = out.request;
+  ready.then(() => {
+    if (!dialog.isConnected || out.request !== request) return;
+    out.querySelectorAll('.searchGroup').forEach((g, i) => g.open = saved.opened[i] ?? true);
+    dialog.scrollTop = saved.scroll;
+    const target = [...out.querySelectorAll('a')].find(a => a.hash === saved.href && a.getClientRects().length);
+    target?.focus({ preventScroll: true });
+  });
 }
 function preview(id, context, opener) {
   const e = db[id];

@@ -476,6 +476,7 @@ root.addEventListener('click', (ev) => {
     if (item.dataset.list !== b.dataset.list || item.dataset.id !== b.dataset.id) continue;
     const on = S[item.dataset.list].includes(item.dataset.id);
     item.classList.toggle('on', on);
+    item.classList.toggle('added', on && item === b);
     item.setAttribute('aria-pressed', String(on));
   }
   if (location.hash.startsWith('#saved')) render();
@@ -1058,6 +1059,7 @@ async function render() {
     if (!content?.isConnected) return;
   }
   restorePage(state);
+  if (state.sheet && state.search) openSearch(state.search);
   initialLayoutReady = true;
 }
 document.addEventListener('keydown', (e) => {
@@ -1084,6 +1086,10 @@ addEventListener('resize', () => {
 });
 
 addEventListener('popstate', () => {
+  if (history.state?.search && root.dataset.route === location.hash) {
+    openSearch(history.state.search);
+    return;
+  }
   const panel = $('#sheet');
   if (panel) {
     panel.close();
@@ -1114,7 +1120,7 @@ addEventListener('hashchange', e => {
   render();
 });
 history.replaceState({ ...history.state, ready: true }, '');
-$('#discover').onclick = openSearch;
+$('#discover').onclick = () => openSearch();
 visuals.init();
 render();
 if ('serviceWorker' in navigator && window.isSecureContext)
