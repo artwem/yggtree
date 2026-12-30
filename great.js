@@ -96,39 +96,69 @@ function drawAsh(canvas) {
     ctx.fillRect(-2, 1110, 4, i % 5 ? 18 : 60);
     ctx.restore();
   }
-  // Tapered, forked boughs with a lit rim, drawn once at map resolution.
-  function limb(x, y, u, v, w, depth, root = false) {
-    const dx = u - x,
-      dy = v - y,
-      length = Math.hypot(dx, dy);
+  // Each fork shares the parent's end section and tangent between its two children.
+  function limb(x, y, u, v, w, depth, root = false, fork = null) {
+    const angle = Math.atan2(v - y, u - x);
+    const length = Math.hypot(u - x, v - y);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(Math.atan2(dy, dx));
+    ctx.rotate(angle);
     const bend = (rand() - 0.5) * length * 0.48;
+    const turn = fork ? fork.tangent - angle : 0;
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const tip = depth ? w * 0.26 : 0.4;
+    const slope = bend / (length * 0.3);
+    const tangent = angle + Math.atan(slope);
+    // Keep the cross-section perpendicular to the outgoing curve.
+    const tipY = tip / Math.hypot(1, slope);
+    function strand(t) {
+      const offset = fork ? (fork.side + t) * fork.tip / 2 : t * w * 0.52;
+      const sx = -sin * offset, sy = cos * offset;
+      const reach = length * 0.25;
+      const end = t * tipY;
+      return [
+        sx, sy,
+        fork ? sx + cos * reach : length * 0.42,
+        fork ? sy + sin * reach : bend + t * w * 0.45,
+        length * 0.7 - slope * end, -bend + end,
+        length - slope * end, end,
+      ];
+    }
+    const upper = strand(-1), lower = strand(1);
     ctx.beginPath();
-    ctx.moveTo(-w * 0.24, -w * 0.52);
-    ctx.bezierCurveTo(length * 0.42, bend - w * 0.45, length * 0.7, -bend - w * 0.35, length, -w * 0.24);
-    ctx.lineTo(length, w * 0.24);
-    ctx.bezierCurveTo(length * 0.7, -bend + w * 0.35, length * 0.42, bend + w * 0.45, -w * 0.24, w * 0.52);
-    ctx.fillStyle = depth > 3 ? '#413f2c' : '#756341';
+    ctx.moveTo(upper[0], upper[1]);
+    ctx.bezierCurveTo(...upper.slice(2));
+    ctx.lineTo(lower[6], lower[7]);
+    ctx.bezierCurveTo(lower[4], lower[5], lower[2], lower[3], lower[0], lower[1]);
+    const wood = ctx.createLinearGradient(0, 0, length, 0);
+    wood.addColorStop(0, depth >= 3 ? '#413f2c' : '#756341');
+    wood.addColorStop(1, depth > 3 ? '#413f2c' : '#756341');
+    ctx.fillStyle = wood;
     ctx.fill();
-    ctx.strokeStyle = '#d5b57199';
-    ctx.lineWidth = Math.max(1, w * 0.036);
-    ctx.stroke();
-    for (let i = 0; i < w / 9; i++) {
-      const a = (rand() - 0.5) * w;
+    function trace(points, color, width) {
       ctx.beginPath();
-      ctx.moveTo(0, a);
-      ctx.bezierCurveTo(length * 0.42, bend + a, length * 0.7, -bend + a * 0.65, length, a * 0.5);
-      ctx.strokeStyle = i % 2 ? '#e1ba7259' : '#161e1c91';
+      ctx.moveTo(points[0], points[1]);
+      ctx.bezierCurveTo(...points.slice(2));
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
       ctx.stroke();
+    }
+    const rim = Math.max(1, w * 0.028);
+    trace(upper, '#d5b57199', rim);
+    trace(lower, '#d5b57199', rim);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < w / 9; i++) {
+      trace(strand((rand() - 0.5) * 1.8), i % 2 ? '#e1ba7259' : '#161e1c91', rim * 0.85);
     }
     ctx.restore();
     if (depth) {
       for (const side of [-1, 1]) {
-        const angle = Math.atan2(dy, dx) + side * (0.28 + rand() * 0.65);
+        const childAngle = angle + side * (0.28 + rand() * 0.65);
         const size = Math.min(300, length * 0.78);
-        limb(u, v, u + size * Math.cos(angle), v + size * Math.sin(angle), w * 0.56, depth - 1, root);
+        limb(
+          u, v, u + size * Math.cos(childAngle), v + size * Math.sin(childAngle),
+          w * 0.56, depth - 1, root, { tangent, tip, side },
+        );
       }
     } else if (!root) {
       for (let i = 0; i < 28; i++) {
@@ -138,24 +168,52 @@ function drawAsh(canvas) {
         ctx.fill();
       }
     }
+    return { x, y, angle, length, bend };
   }
+  const roots = [], crown = [];
+  const trunkX = [-80, -87, -46, 16, 52, 48];
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 5; i++)
-      limb(0, 2210, s * (240 + i * 260), 2460 + rand() * 110, 133 - i * 13, 4, true);
-    for (let i = 0; i < 6; i++)
-      limb(0, 1650 - i * 120, s * (1340 - i * 235), 1300 - i * 157, 135 - i * 12, 5);
+    for (let i = 0; i < 5; i++) {
+      const base = limb(0, 2210, s * (240 + i * 260), 2460 + rand() * 110, 133 - i * 13, 4, true);
+      if (i === 0) roots.push(base);
+    }
+    for (let i = 0; i < 6; i++) {
+      const base = limb(trunkX[i], 1650 - i * 120, s * (1340 - i * 235), 1300 - i * 157, 135 - i * 12, 5);
+      if (i === 5) crown.push(base);
+    }
   }
   // Continuous grain from individual roots into the crown.
+  // Meet the middle of a bough along its tangent, inside the bark.
+  function join(base, offset) {
+    const { x, y, angle, length, bend } = base;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const along = length * 0.545;
+    const dx = length * 0.18, dy = -bend * 0.3;
+    const px = x + along * cos - offset * sin;
+    const py = y + along * sin + offset * cos;
+    return [px, py, px - dx * cos + dy * sin, py - dx * sin - dy * cos];
+  }
   ctx.lineCap = 'round';
   for (let i = 0; i < 190; i++) {
     const t = rand() * 2 - 1;
+    const side = t < 0 ? 0 : 1;
+    const across = t - (side ? 0.5 : -0.5);
+    const [rx, ry, rcx, rcy] = join(roots[side], -across * 62 + (rand() - 0.5) * 6);
+    const [bx, by, bcx, bcy] = join(crown[side], across * 34 + (rand() - 0.5) * 4);
     ctx.beginPath();
-    ctx.moveTo(t * 560, 2370 + rand() * 120);
-    ctx.bezierCurveTo(t * 145, 2210, 170 + t * 128, 2140, -45 + t * 106, 1740);
+    ctx.moveTo(rx, ry);
+    ctx.bezierCurveTo(rcx, rcy, 30 + t * 132, 2240, 50 + t * 125, 2140);
+    ctx.bezierCurveTo(70 + t * 118, 2040, 20 + t * 106, 1870, -45 + t * 106, 1740);
     ctx.bezierCurveTo(-210 + t * 105, 1410, 140 + t * 62, 1340, 35 + t * 38, 1000);
-    ctx.quadraticCurveTo(10 + t * 56, 860, t * 370, 740 + rand() * 160);
+    ctx.bezierCurveTo(10 + t * 56, 915, bcx, bcy, bx, by);
     ctx.lineWidth = i < 95 ? 20 : 2 + rand() * 5;
-    ctx.strokeStyle = i < 95 ? '#433d2a' : ['#aa8954', '#292d22', '#675134', '#b09867'][i % 4];
+    const color = i < 95 ? '#433d2a' : ['#aa8954', '#292d22', '#675134', '#b09867'][i % 4];
+    const grain = ctx.createLinearGradient(0, by, 0, ry);
+    grain.addColorStop(0, color + '00');
+    grain.addColorStop(0.13, color);
+    grain.addColorStop(0.92, color);
+    grain.addColorStop(1, color + '00');
+    ctx.strokeStyle = grain;
     ctx.stroke();
   }
   for (let i = 0; i < 2900; i++) {
