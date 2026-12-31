@@ -43,34 +43,8 @@
   opacity: 0.6;
   cursor: default;
 }
-.training .btn.tr-choice {
-  display: grid;
-  text-align: left;
-  justify-items: start;
-  align-content: center;
-  padding: 14px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  gap: 4px;
-  width: 100%;
-}
-.training .tr-choice:hover:enabled {
-  border-color: var(--accent);
-}
-.training > .tr-choice {
-  margin-bottom: 8px;
-}
-.training .tr-choice span {
-  font-size: 0.88em;
-}
-.training .tr-head h3,
 .training .tr-question h3:first-child {
   margin-top: 0;
-}
-.training .tr-head .tr-flex {
-  margin-bottom: 0;
 }
 .training .tr-back {
   background: transparent;
@@ -78,19 +52,6 @@
   border: 0;
   color: var(--muted);
 }
-.training .tr-calendar {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-}
-.training .tr-calendar span {
-  text-align: center;
-  padding: 8px 0;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
-}
-.training .tr-calendar .tr-day,
 .training .tr-answers button.active {
   background: var(--ink);
   color: var(--paper);
@@ -101,9 +62,6 @@
   margin-bottom: 18px;
   height: 7px;
   accent-color: var(--accent);
-}
-.training .tr-detail .tr-why {
-  white-space: pre-line;
 }
 .training .tr-ok,
 .training .tr-no {
@@ -128,11 +86,159 @@
   height: auto;
 }
 @media (max-width: 480px) {
-  .training .btn.tr-choice {
-    padding: 11px;
-    font-size: 0.94rem;
-  }
   .training .tr-question .tr-answers .btn {
     padding: 9px;
   }
+}
+
+.training .tr-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+}
+.training .tr-entry::after {
+  content: '›';
+  color: var(--accent);
+}
+.training .tr-entry:hover {
+  color: var(--accent);
+}
+.training label {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 1em;
+}
+.training select,
+.training .tr-search {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.training .tr-list {
+  max-height: 38vh;
+  overflow-y: auto;
+}
+.training .primary {
+  width: 100%;
+  margin-block: 0.6rem;
+}
+.training .tr-art {
+  position: relative;
+  margin: 0.8rem auto;
+}
+.training .tr-art .print {
+  width: min(100%, 16rem);
+  margin: auto;
+}
+.training .tr-art .tr-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-height: 0;
+  width: 28px;
+  height: 28px;
+  font-size: 15px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: #31231e;
+  color: white;
+  box-shadow: 0 1px 5px #000b;
+  opacity: 1;
+}
+.training .tr-pin:focus-visible {
+  outline: 4px solid #ffd476;
+}
+.training .tr-chain {
+  display: grid;
+  justify-items: center;
+  list-style: none;
+  padding: 0;
+}
+.training .tr-chain li + li::before {
+  content: '↓';
+  display: block;
+  text-align: center;
+  color: var(--accent);
+}
+.training .tr-chain li:nth-child(2) {
+  font-weight: bold;
+  color: var(--accent);
+}
+.training .tr-why {
+  white-space: pre-line;
+}
+.training .tr-grid > * {
+  min-width: 0;
+}
+.training summary {
+  min-height: 44px;
+  display: list-item;
+  padding-block: 0.65rem;
+}
+.training details {
+  padding-block: 0.25rem;
+}
+.training .tr-question .tr-back {
+  text-decoration: underline;
+}
+@media (max-width: 540px) {
+  .training > .tr-grid,
+  .training details .tr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.training .tr-pin.tr-below {
+  transform: translate(-50%, 7px);
+}
+.training .tr-pin.tr-above {
+  transform: translate(-50%, calc(-100% - 7px));
+}
+.training .tr-pin::after {
+  content: '';
+  position: absolute;
+  border: 6px solid transparent;
+}
+.training .tr-pin.tr-below::after {
+  bottom: 100%;
+  border-bottom-color: white;
+}
+.training .tr-pin.tr-above::after {
+  top: 100%;
+  border-top-color: white;
+}
+.training .tr-pin.tr-correct {
+  background: #136248;
+  outline: 3px solid #ffd476;
+}
+.training .tr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.training :is(select, button, a, summary) {
+  scroll-margin-block: 5rem 6rem;
+}
+.training .tr-question .tr-flex button {
+  padding: 0.4rem;
+  flex: 1;
+}
+.training .tr-question .tr-flex {
+  gap: 0.3rem;
+}
+.training .tr-head p {
+  margin-top: 0;
+}
+.training .tr-head .primary {
+  margin-bottom: 0;
 }

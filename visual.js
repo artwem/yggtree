@@ -3,21 +3,24 @@ window.visuals = (() => {
   const html = document.documentElement;
   const viewer = document.getElementById('viewer');
   const focus = document.getElementById('focusMode');
+  function picture(e, withStar = true) {
+    const attrs = `class="scene" data-scene="${eventCatalog.indexOf(eventsById.get(e.id))}" data-image="${e.image}"`;
+    const image = `<button ${attrs} data-event="${e.id}" aria-label="Увеличить · ${esc(e.title)}">${painting(e)}</button>`;
+    return image + (withStar ? star('sceneStars',e.starId,'Избранное · картина ' + e.title) : '');
+  }
   function scene(c, withStar = true) {
-    const entry = chapterEvents.get(c.id);
-    if (!entry || !visible(c)) return '';
-    const e = availableEvent(entry);
-    return `<button class="scene" data-scene="${eventCatalog.indexOf(entry)}" data-image="${e.image}" aria-label="Увеличить · ${esc(e.title)}">${painting(e)}</button>` +
-      (withStar ? star('sceneStars',e.starId) : '');
+    return scenesForChapter(c).map(e => picture(e,withStar)).join('');
   }
   function figure(e) {
-    return '<figure class="feature">' + scene(chap[e.versions[0].chapter]) +
+    return '<figure class="feature">' + picture(e) +
       '<figcaption>' + eventAnchor(e) + '</figcaption></figure>';
   }
   function feature() {
-    const choices = availableEvents();
+    const choices = atlasItems('events');
     if (!choices.length) return '<div class="forest" aria-hidden="true"></div>';
-    return figure(choices[Math.floor(Date.now() / 86400000) % choices.length]);
+    const e = choices[Math.floor(Date.now() / 86400000) % choices.length];
+    return `<a class="feature" href="#events/${e.id}"><span class="scene">${painting(e)}</span>
+      <small>Картина дня</small><b>${esc(e.title)}</b></a>`;
   }
   function painting({ image }) {
     if (separateScenes.has(image))
@@ -48,18 +51,29 @@ window.visuals = (() => {
     for (const key of Object.keys(options)) html.dataset[key] = preference(key);
     paint();
   }
-  let install;
+  let install, installed = false;
+  window.addEventListener('appinstalled', () => {
+    installed = true;
+    install = null;
+    installation();
+  });
   function installation() {
     const action = document.getElementById('installAtlas');
     if (!action) return;
-    if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    if (installed || matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
       action.textContent = 'Приложение установлено';
     } else if (install) {
       action.innerHTML = '<button class="btn">Установить атлас</button>';
       action.firstChild.onclick = async () => {
-        await install.prompt();
+        action.firstChild.disabled = true;
+        const request = install;
         install = null;
-        installation();
+        try {
+          await request.prompt();
+          installation();
+        } catch {
+          action.textContent = 'Не удалось открыть установку. Попробуйте через меню браузера.';
+        }
       };
     } else
       action.textContent =
@@ -67,22 +81,17 @@ window.visuals = (() => {
   }
   function settings() {
     const box = $('#appearance');
-    box.innerHTML =
-      '<h2>Оформление и чтение</h2><div class="preferences">' +
-      Object.entries(options)
-        .map(
-          ([key, [label, values]]) =>
-            `<label>${label}<select name="${key}">` +
-            Object.entries(values)
-              .map(
-                ([k, v]) => `<option value="${k}" ${preference(key) === k ? 'selected' : ''}>${v}</option>`,
-              )
-              .join('') +
-            '</select></label>',
-        )
-        .join('') +
-      '</div><p class="lead sample">Ветви Иггдрасиля простираются над девятью мирами.</p>' +
-      '<h2>Приложение</h2><section id="offline"></section><p id="installAtlas"></p>';
+    const choices = keys => '<div class="preferences">' + keys.map(key => {
+      const [label, values] = options[key];
+      return `<label>${label}<select name="${key}">` +
+        Object.entries(values).map(([k, v]) =>
+          `<option value="${k}" ${preference(key) === k ? 'selected' : ''}>${v}</option>`).join('') +
+        '</select></label>';
+    }).join('') + '</div>';
+    box.innerHTML = '<h2>Оформление</h2>' + choices(['theme', 'type', 'size']) +
+      '<p class="lead sample">Ветви Иггдрасиля простираются над девятью мирами.</p>' +
+      '<details><summary>Дополнительные параметры</summary>' +
+      choices(['contrast', 'decor', 'motion', 'width', 'lines']) + '</details>';
     box.onchange = ({ target }) => {
       const key = target.name;
       if (key === 'theme') S.theme = target.value;
@@ -90,32 +99,7 @@ window.visuals = (() => {
       save();
       apply();
     };
-    installation();
-    showCollection(box.querySelector('#offline'));
-  }
-  const modes = { gallery: 'Галерея', cards: 'Карточки', list: 'Список' };
-  function views() {
-    return (
-      '<div class="viewModes" role="group" aria-label="Вид справочника">' +
-      Object.entries(modes)
-        .map(([k, v]) => `<button data-view="${k}">${v}</button>`)
-        .join('') +
-      '</div>'
-    );
-  }
-  function directory() {
-    const display = (mode) => {
-      $('#results').dataset.layout = mode;
-      document
-        .querySelectorAll('[data-view]')
-        .forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === mode));
-    };
-    display(Object.hasOwn(modes, S.layout) ? S.layout : 'cards');
-    $('.viewModes').onclick = ({ target }) => {
-      if (!target.dataset.view) return;
-      display((S.layout = target.dataset.view));
-      save();
-    };
+
   }
   function immersive(on) {
     html.classList.toggle('immersive', on);
@@ -124,63 +108,18 @@ window.visuals = (() => {
     focus.setAttribute('aria-label', on ? 'Выйти из режима погружения' : 'Режим погружения');
     focus.setAttribute('aria-pressed', on);
   }
-  function selection(id) {
-    const ids = history.state?.selection;
-    if (!ids) return matches('', '');
-    const list = ids.map(i => db[i]).filter(e => e && eligible(e));
-    return list.includes(db[id]) ? list : [db[id]];
-  }
   function screen(page, id, extra) {
-    if (viewer.open) viewer.close();
-    viewer.replaceChildren();
-    viewer.onkeydown = null;
     html.dataset.world =
       page === 'tree' && id === 'worlds' && $('.worldMap .current')
         ? extra
         : page === 'person' && db[id]?.world === id && $('.profile')
           ? id
           : '';
-    focus.hidden = !['person', 'tree', 'events', 'gallery', 'books', 'study'].includes(page);
-    if (html.dataset.page !== page || focus.hidden) immersive(false);
+    focus.hidden = !(page === 'gallery' || page === 'tree' && !!$('.worldMap, .gtMap') || (page === 'events' || page === 'books') && id);
+    immersive(!focus.hidden && !!history.state.immersive);
     html.dataset.page = page;
     const map = $('.worldMap');
     if (map) mapControls(map);
-    if (page === 'person' && $('.portraitZoom')) {
-      const picture = $('.portraitZoom');
-      const items = selection(id);
-      const at = items.indexOf(db[id]);
-      if (items.length < 2) return;
-      function turn(step) {
-        nextSelection = items.map(e => e.id);
-        go('person', items[(at + step + items.length) % items.length].id);
-      }
-      picture.insertAdjacentHTML(
-        'afterend',
-        '<div class="turn"><button aria-label="Предыдущая карточка">' +
-          icon('back') +
-          '</button><span>' +
-          (at + 1) +
-          ' / ' +
-          items.length +
-          '</span><button aria-label="Следующая карточка">' +
-          icon('right') +
-          '</button></div>',
-      );
-      $('.turn button').onclick = () => turn(-1);
-      $('.turn button:last-child').onclick = () => turn(1);
-      let start;
-      picture.ontouchstart = (e) => {
-        start = e.touches.length === 1 ? e.touches[0] : null;
-      };
-      picture.ontouchend = (e) => {
-        if (!start) return;
-        const dx = e.changedTouches[0].clientX - start.clientX;
-        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - start.clientY)) {
-          e.preventDefault();
-          turn(dx < 0 ? 1 : -1);
-        }
-      };
-    }
   }
   function init() {
     if (!S.appearance || typeof S.appearance !== 'object' || Array.isArray(S.appearance)) S.appearance = {};
@@ -191,55 +130,41 @@ window.visuals = (() => {
       install = e;
       installation();
     });
-    focus.onclick = () => immersive(!html.classList.contains('immersive'));
+    focus.onclick = atlasNav.immerse;
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]') && html.classList.contains('immersive')) immersive(false);
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]') && html.classList.contains('immersive')) atlasNav.back();
     });
     root.addEventListener('click', openPicture);
-    let hold;
-    root.addEventListener('pointerdown', (e) => {
-      const link = e.target.closest('.entry, .portraits a');
-      if (link && e.pointerType === 'touch') hold = setTimeout(() => gallery(link), 560);
-    });
-    for (const event of ['pointermove', 'pointerup', 'pointercancel', 'scroll']) {
-      document.addEventListener(event, () => clearTimeout(hold), { capture: true, passive: true });
-    }
-  }
-  function gallery(link) {
-    if (!link.isConnected || viewer.open) return;
-    const list = [...link.parentElement.querySelectorAll('a[href^="#person/"]')];
-    show(
-      list.map((a) => db[a.hash.split('/')[1]]),
-      list.indexOf(link),
-    );
+    atlasNav.layer('picture', drawPicture);
   }
   function openPicture(e) {
     const target = e.target.closest(
-      '[data-plate], [data-picture], [data-scene], [data-layout=gallery] .entry, .portraits a',
+      '[data-plate], [data-picture], button[data-scene]',
     );
     if (!target || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (target.matches('.portraits a') && !e.target.closest('.print')) return;
     e.preventDefault();
     if (target.dataset.plate) {
-      const items = atlasItems(target.dataset.category);
+      const items = target.closest('.articleImage') ? [db[target.dataset.plate]] : atlasItems(target.dataset.category);
       const index = items.findIndex(e => e.id === target.dataset.plate);
-      if (index >= 0) show(items,index,null,true);
+      if (index >= 0) show(items,index,null,true,target);
     } else if (target.dataset.image) {
-      const entry = eventCatalog.find(e => e.image === target.dataset.image);
+      const entry = eventsById.get(target.dataset.event);
       const event = availableEvent(entry);
-      if (event && target.closest('.atlasGrid')) {
-        const items = availableEvents();
-        show(items,items.findIndex(e => e.id === event.id),event,true);
-      } else if (event) show([], 0, event);
+      if (event && target.closest('.eventDetail')) {
+        const items = availableStories().find(e => e.id === (event.storyId || event.id))?.scenes || [];
+        show(items,items.findIndex(e => e.id === event.id),event,items.length > 1,target);
+      } else if (event && target.closest('.atlasGrid')) {
+        const items = atlasItems('events');
+        show(items,items.findIndex(e => e.id === event.id),event,true,target);
+      } else if (event) show([event], 0, event, false, target);
     } else if (target.dataset.picture) {
-      const entries = selection(target.dataset.picture);
-      show(entries, entries.indexOf(db[target.dataset.picture]));
-    } else gallery(target);
+      show([db[target.dataset.picture]], 0, null, false, target);
+    }
   }
   // Pinch and drag share a single pointer set. A pinch must never trigger a swipe.
   function gestures(el, { zoom, pan, swipe }) {
     const points = new Map();
-    let start, distance;
+    let start, distance, tap;
     const span = () => {
       const [a, b] = [...points.values()];
       return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -265,7 +190,15 @@ window.visuals = (() => {
         el.setPointerCapture(e.pointerId);
     };
     el.onpointerup = (e) => {
-      if (points.delete(e.pointerId) && start) swipe?.(e.clientX - start.clientX, e.clientY - start.clientY);
+      if (points.delete(e.pointerId) && start) {
+        const dx = e.clientX - start.clientX, dy = e.clientY - start.clientY;
+        if (Math.hypot(dx,dy) < 8 && !e.target.closest('button')) {
+          if (tap && e.timeStamp - tap.timeStamp < 320 && Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY) < 30) {
+            zoom(null);
+            tap = null;
+          } else tap = e;
+        } else swipe?.(dx,dy);
+      }
       start = null;
     };
     el.onpointercancel = (e) => {
@@ -291,7 +224,9 @@ window.visuals = (() => {
     }
     function draw() {
       const bound = n => Math.max(50 / scale,Math.min(100 - 50 / scale,n));
-      map.style.transform = 'translate(' + (50-bound(x)*scale) + '%, ' + (50-bound(y)*scale) + '%) scale(' + scale + ')';
+      x = bound(x);
+      y = bound(y);
+      map.style.transform = 'translate(' + (50-x*scale) + '%, ' + (50-y*scale) + '%) scale(' + scale + ')';
       panel.dataset.scale = scale;
       if (scale > 1 && !map.dataset.requested) {
         map.dataset.requested = 'true';
@@ -308,6 +243,24 @@ window.visuals = (() => {
     minus.onclick = () => { scale = Math.max(1,scale/1.4); draw(); };
     reset.onclick = () => { scale = 1; x = y = 50; draw(); };
     plus.onclick = () => { scale = Math.min(3,scale*1.4); draw(); };
+    function move(dx, dy, factor, px, py) {
+      const next = Math.max(1, Math.min(3, scale * factor));
+      x += 100 * (dx / scale + px * (1 / scale - 1 / next)) / panel.clientWidth;
+      y += 100 * (dy / scale + py * (1 / scale - 1 / next)) / panel.clientHeight;
+      scale = next;
+      draw();
+    }
+    mapGestures(panel, move, (px, py) => scale > 1 ? reset.click() : move(0, 0, 2, px, py));
+    panel.tabIndex = 0;
+    panel.onkeydown = e => {
+      const pan = { ArrowRight:[52,0], ArrowLeft:[-52,0], ArrowDown:[0,52], ArrowUp:[0,-52] };
+      if (Object.hasOwn(pan, e.key)) move(...pan[e.key], 1, 0, 0);
+      else if (e.key === 'Home') reset.click();
+      else if (e.key === '+' || e.key === '=') plus.click();
+      else if (e.key === '-') minus.click();
+      else return;
+      e.preventDefault();
+    };
     map.onfocusin = ev => { if (ev.target.matches(':focus-visible')) center(ev.target); };
     map.ondragstart = () => false;
   }
@@ -327,16 +280,29 @@ window.visuals = (() => {
     original.onerror = fallback;
     original.src = plateFile(id,true) + (navigator.onLine ? '' : '?saved');
   }
-  function show(items, index, event, atlas = false) {
+  function show(items, index, event, atlas, opener) {
+    if (!items[index]) return;
+    return atlasNav.open('picture', {
+      ids:items.map(item => item.id), current:items[index].id, scene:!!event, atlas,
+    }, opener);
+  }
+  function drawPicture(saved) {
+    const {scene, atlas, ids, current} = saved;
+    const available = scene ? new Map(availableEvents().map(e => [e.id,e])) : null;
+    const items = ids.map(id => scene ? available.get(id) : db[id]).filter(e =>
+      e && (scene || eligible(e) && (!atlas || imageKnown(e))));
+    let index = items.findIndex(e => e.id === current);
+    if (index < 0) return;
+    let event = scene && items[index];
     const isScene = !!event;
     viewer.innerHTML = `<div class="viewerTop"><span id="counter" aria-live="polite"></span>
       <button aria-label="Уменьшить" data-minus>−</button><button data-reset>100%</button>
       <button aria-label="Увеличить" data-plus>+</button><button aria-label="Закрыть" data-close autofocus>✕</button></div>
       <div class="stage"></div>
       <div class="caption"><h2 id="pictureTitle"></h2><p></p></div>
-      <div class="viewerActions"><button aria-label="Предыдущая карточка" data-prev>←</button>
+      <div class="viewerActions"><button aria-label="Предыдущая картина" data-prev>←</button>
       <a class="btn" id="openEntry">К карточке</a><span id="favorite"></span>
-      <button aria-label="Следующая карточка" data-next>→</button></div>`;
+      <button aria-label="Следующая картина" data-next>→</button></div>`;
     const el = (s) => viewer.querySelector(s);
     const stage = el('.stage');
     let scale, x, y;
@@ -351,39 +317,39 @@ window.visuals = (() => {
       el('[data-reset]').textContent = Math.round(scale * 100) + '%';
     }
     function zoom(factor) {
+      if (factor === null) factor = scale === 1 ? 2 : 0;
       scale = Math.max(1, Math.min(5, scale * factor));
       transform();
     }
     function sceneControls() {
       const actions = el('.viewerActions');
-      const detail = location.hash === '#events/' + event.id;
-      actions.innerHTML = (event.marks.length ?
-        '<button class="btn" aria-pressed="false" data-identify>Кто изображён</button>' : '') +
+      const detail = !!root.querySelector('.eventDetail');
+      const points = [...event.marks,...event.details];
+      actions.innerHTML = (points.length ?
+        '<button class="btn" aria-pressed="false" data-identify>Изучить картину</button>' : '') +
         (detail ? '' : eventAnchor(event,'К событию →'));
       actions.hidden = !actions.children.length;
       if (atlas) {
         actions.insertAdjacentHTML('afterbegin','<button aria-label="Предыдущая картина" data-prev>←</button>');
-        actions.insertAdjacentHTML('beforeend',star('sceneStars',event.starId) +
-          '<button aria-label="Следующая картина" data-next>→</button>');
+        actions.insertAdjacentHTML('beforeend','<button aria-label="Следующая картина" data-next>→</button>');
         for (const dir of ['prev','next']) {
           const btn = el('[data-' + dir + ']');
           btn.disabled = items.length < 2;
           btn.onclick = () => { draw(dir === 'prev' ? -1 : 1); el('[data-' + dir + ']').focus(); };
         }
-        el('.star').onclick = () => root.querySelector('.atlasGrid [data-id="' + event.starId + '"]').click();
-        el('.star').addEventListener('click', () => {
-          const on = S.sceneStars.includes(event.starId);
-          el('.star').classList.toggle('on',on);
-          el('.star').setAttribute('aria-pressed',on);
-        });
       }
+      actions.hidden = false;
+      actions.insertAdjacentHTML('beforeend', star('sceneStars',event.starId,'Избранное · картина ' + event.title));
       const button = el('[data-identify]');
       if (!button) return;
       const list = el('.caption p');
-      function identify(id) {
-        const roles = event.versions.filter(v => v.roles[id]).map(v =>
-          '<span>' + source(chap[v.chapter]) + ' · ' + esc(v.roles[id]) + '</span>').join('');
-        el('.roleInfo').innerHTML = link(id) + roles;
+      function identify(i) {
+        const {id,label,kind,notes} = points[i];
+        const roles = notes.map(([chapter,p,text]) =>
+          '<span>' + (p ? citation([chapter,p]) : source(chap[chapter])) + ' · ' + esc(text) + '</span>').join('');
+        for (const b of viewer.querySelectorAll('[data-point]'))
+          b.setAttribute('aria-pressed', Number(b.dataset.point) === i);
+        el('.roleInfo').innerHTML = kind + ' · ' + (id ? link(id) : esc(label)) + roles;
         el('.roleInfo').scrollIntoView({block:'nearest'});
       }
       button.onclick = () => {
@@ -392,12 +358,13 @@ window.visuals = (() => {
         stage.firstChild.replaceChildren();
         list.replaceChildren();
         if (!on) return;
-        event.marks.forEach(([id,[x,y]],i) => {
-          const label = esc(nameOf(db[id]));
+        points.forEach(({id,label:local,kind,point:[x,y]},i) => {
+          const label = esc(local || nameOf(db[id]));
+          const attrs = `data-point="${i}" aria-pressed="false"`;
           stage.firstChild.insertAdjacentHTML('beforeend',
-            `<button class="mark" style="left:${x}%;top:${y}%" aria-label="${label}">${i+1}</button>`);
-          list.insertAdjacentHTML('beforeend', `<button class="chip">${i+1} · ${label}</button>`);
-          stage.firstChild.lastChild.onclick = list.lastChild.onclick = () => identify(id);
+            `<button class="mark" ${attrs} style="left:${x}%;top:${y}%" aria-label="${label}">${i+1}</button>`);
+          list.insertAdjacentHTML('beforeend', `<button class="chip" ${attrs}>${i+1} · ${kind} · ${label}</button>`);
+          stage.firstChild.lastChild.onclick = list.lastChild.onclick = () => identify(i);
         });
         list.insertAdjacentHTML('beforeend','<span class="roleInfo" aria-live="polite"></span>');
       };
@@ -424,40 +391,29 @@ window.visuals = (() => {
           stage.innerHTML = '<img alt="" class="fullPlate" src="' + plateFile(entry.id) + '">';
           upgrade(stage,entry.id);
         } else stage.innerHTML = art(entry);
-        el('#counter').textContent = index + 1 + ' / ' + items.length;
+        el('#counter').textContent = items.length > 1 ? index + 1 + ' / ' + items.length : '';
         el('#pictureTitle').textContent = nameOf(entry);
-        el('.caption p').textContent = (atlas && S.safe) || S.safe === 2 ? entry.kind : entry.role;
+        el('.caption p').textContent = roleOf(entry);
         el('#openEntry').href = '#person/' + entry.id;
+        el('#openEntry').hidden = location.hash.split('/').slice(0,2).join('/') === '#person/' + entry.id;
         el('#favorite').innerHTML = star('stars', entry.id);
-        for (const b of viewer.querySelectorAll('[data-prev],[data-next]')) b.disabled = items.length < 2;
+        for (const b of viewer.querySelectorAll('[data-prev],[data-next]')) b.hidden = items.length < 2;
       }
       transform();
     }
-    el('[data-close]').onclick = () => viewer.close();
-    el('#openEntry').onclick = () => {
-      nextSelection = items.map(e => e.id);
-      viewer.close();
-    };
+    el('[data-close]').onclick = atlasNav.back;
+    viewer.oncancel = e => { e.preventDefault(); atlasNav.back(); };
     el('[data-prev]').onclick = () => draw(-1);
     el('[data-next]').onclick = () => draw(1);
     el('[data-plus]').onclick = () => zoom(1.4);
     el('[data-minus]').onclick = () => zoom(1 / 1.4);
     el('[data-reset]').onclick = () => zoom(0);
-    el('#favorite').onclick = () => {
-      const id = items[index].id;
-      toggle(S.stars, id);
-      for (const b of document.querySelectorAll('[data-list="stars"]')) {
-        if (b.dataset.id === id) {
-          b.classList.toggle('on', S.stars.includes(id));
-          b.setAttribute('aria-pressed', S.stars.includes(id));
-        }
-      }
-    };
     viewer.onkeydown = (e) => {
       if (e.key === 'ArrowRight') draw(1);
       if (e.key === 'ArrowLeft') draw(-1);
       if (e.key === '+') zoom(1.4);
       if (e.key === '-') zoom(1 / 1.4);
+      if (['ArrowRight','ArrowLeft','+','-'].includes(e.key)) atlasNav.updateLayer(viewer.snapshot());
     };
     gestures(stage, {
       zoom,
@@ -469,12 +425,29 @@ window.visuals = (() => {
       },
       swipe(dx, dy) {
         if (scale > 1) return;
-        if (dy > 75 && dy > Math.abs(dx)) viewer.close();
+        if (dy > 75 && dy > Math.abs(dx)) atlasNav.back();
         else if (Math.abs(dx) > 52 && Math.abs(dx) > Math.abs(dy)) draw(dx < 0 ? 1 : -1);
       },
     });
+    viewer.snapshot = () => ({
+      current:items[index].id, scale, x, y,
+      identify:el('[data-identify]')?.getAttribute('aria-pressed') === 'true',
+      point:el('[data-point][aria-pressed=true]')?.dataset.point,
+    });
     viewer.showModal();
     draw();
+    if (saved.identify) {
+      el('[data-identify]')?.click();
+      if (saved.point != null) el('[data-point="' + saved.point + '"]')?.click();
+    }
+    if (saved.scale) {
+      ({scale,x,y} = saved);
+      transform();
+    }
+    // Keep Forward useful even when there was no outgoing link to capture the view.
+    viewer.onclick = viewer.onpointerup = () => {
+      if (viewer.open && stage.isConnected) atlasNav.updateLayer(viewer.snapshot());
+    };
     if (isScene) {
       const observer = new ResizeObserver(() => {
         if (stage.isConnected && viewer.open) transform();
@@ -484,5 +457,5 @@ window.visuals = (() => {
       viewer.addEventListener('close', () => observer.disconnect(), { once: true });
     }
   }
-  return { figure, init, settings, views, directory, screen, scene, feature };
+  return { installation, painting, figure, init, immersive, show, settings, screen, scene, picture, feature };
 })();

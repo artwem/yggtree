@@ -1,0 +1,64 @@
+.storyFeed, .eventDetail {
+  max-width: 46rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.storyFeed h1, .storyTitle h1 { margin: 0; }
+.storyFeed .row, .storyFilters .row { flex-wrap: wrap; }
+.storyFeed section { margin-block: 2rem; }
+.storyIntro, .storyCaption, .storyCard small { color: var(--muted); }
+.storyCard {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  padding: 1rem .25rem;
+  color: var(--ink);
+  text-decoration: none;
+  border-top: 1px solid var(--line);
+}
+.storyCard.painted {
+  grid-template-columns: 40% minmax(0, 1fr);
+  padding-inline: 0;
+  gap: 1rem;
+}
+.storyCard .painting { border-radius: .75rem; overflow: hidden; }
+.storyCard:hover strong { text-decoration: underline; }
+.storyOrnament {
+  display: grid;
+  justify-items: center;
+  color: var(--gold);
+}
+.storyOrnament::after, .storyOrnament::before {
+  content: '';
+  border-left: 1px solid currentColor;
+  height: .7rem;
+}
+.storyCopy, .storyFilters, .storyFilters label { display: grid; gap: .45rem; }
+.storyCopy strong { font: bold 1.35rem/1.18 var(--serif); color: var(--accent); }
+.storyFilters { gap: 1rem; }
+.storyFilters select { max-width: 100%; width: 100%; min-width: 0; }
+.storyTitle { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin-block: 1rem; }
+.eventDetail .storyTitle h1 { text-align: left; }
+.storyTitle .star { flex-shrink: 0; }
+.storyRoles { padding: 0; list-style: none; }
+.storyRoles li { margin-block: .6rem; }
+.storyText { font: 1.2rem/1.6 var(--serif); }
+.storySeries { margin-block: 1rem; }
+.storyPages {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+}
+.storyPages > div { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; padding-inline: .25rem; }
+.storyPages .scene { margin-block: .25rem; }
+.storySeries .row { font: 1rem/1.5 system-ui,sans-serif; flex-wrap: wrap; }
+.storyCaption { max-width: 630px; margin: .6rem auto; }
+.storySources { margin-block: 1.5rem; }
+.storySources li { margin-bottom: .6rem; }
+.eventDetail > .btn { max-width: 100%; white-space: normal; }
+@media (max-width: 36rem) {
+  .storyCard.painted { grid-template-columns: minmax(0,1fr); gap: .65rem; }
+  .storyCard:not(.painted) { grid-template-columns: 1.25rem minmax(0,1fr); }
+}

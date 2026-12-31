@@ -195,8 +195,7 @@ small,
   gap: 4px;
 }
 .tools a,
-.star,
-#theme {
+.star {
   display: grid;
   place-items: center;
   width: 44px;
@@ -369,7 +368,6 @@ small,
 .panel > :last-child {
   margin-bottom: 0;
 }
-.dailyFact p,
 .lead {
   font: 21px/1.45 var(--serif);
 }
@@ -484,8 +482,7 @@ nav#nav {
   .tools {
     gap: 0;
   }
-  .tools a,
-  #theme {
+  .tools a {
     width: 34px;
     padding: 5px;
   }
@@ -644,78 +641,11 @@ nav#nav {
 .switches select {
   flex: 1;
 }
-.canvas {
-  overflow: clip;
-  max-height: 68svh;
-  cursor: zoom-in;
-  background: var(--tint);
-  border-radius: 6px;
-}
-.diagram {
-  position: relative;
-  transform-origin: top left;
-}
-.node {
-  position: absolute;
-  background: var(--card);
-  border: 1px solid var(--gold);
-  border-radius: 12px;
-  padding: 3px;
-  display: grid;
-  align-content: center;
-  text-align: center;
-  width: 164px;
-  height: 76px;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-.node small {
-  font-size: 12px;
-}
-.node.focus {
-  border: 3px solid var(--accent);
-}
-.timeline {
-  border-left: 1px solid var(--gold);
-  padding-left: 24px;
-  margin-left: 10px;
-}
-.timeline li {
-  padding-left: 7px;
-}
-.timeline li::marker {
-  color: var(--gold);
-}
 blockquote {
   margin: 12px 0;
   padding: 0 12px;
   border-left: 2px solid var(--gold);
   font: italic 18px/1.45 var(--serif);
-}
-@media (min-width: 1000px) {
-  .wrap.split {
-    display: grid;
-    grid-template-columns: 29% minmax(0, 1fr);
-    gap: 30px;
-    width: min(1350px, 94%);
-  }
-  .directorySide {
-    position: sticky;
-    top: 15px;
-    height: calc(100vh - 120px);
-    overflow: auto;
-    padding-right: 12px;
-  }
-  .directorySide .entries {
-    display: block;
-  }
-  .directorySide .entry b {
-    font-size: 19px;
-  }
-  .directorySide .entry .print,
-  .directorySide .entry .monogram {
-    width: 44px;
-  }
 }
 @media (max-width: 760px) {
   .portraits a {
@@ -741,14 +671,6 @@ progress {
 }
 #loadFacts[hidden] {
   display: none;
-}
-.directorySide .searchRow {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.directorySide .entry:hover {
-  background: var(--tint);
 }
 #results:empty {
   display: none;
@@ -794,8 +716,7 @@ progress {
   color: var(--gold);
   padding-left: 6px;
 }
-.relGroup .chips,
-.pedigreeTools .chips {
+.relGroup .chips {
   margin: 0;
 }
 .relGroup .chip {
@@ -816,58 +737,6 @@ progress {
 summary {
   cursor: pointer;
 }
-.pedigreeTools {
-  gap: 7px;
-  flex-wrap: wrap;
-  margin: 12px 0;
-}
-.canvas {
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-.treeHint {
-  margin-top: 10px;
-}
-.diagram .node {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink);
-  font: 1rem/1.2 Golos, system-ui, sans-serif;
-  padding: 5px;
-}
-.diagram .node:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--gold);
-}
-.diagram .node b {
-  font-weight: 600;
-}
-.diagram .node .print,
-.diagram .node .monogram {
-  width: 44px;
-  height: 44px;
-  min-height: 30px;
-  font-size: 17px;
-  border-radius: 50%;
-  aspect-ratio: 1;
-}
-.diagram .node small {
-  font: .875rem/1.25 Golos, system-ui, sans-serif;
-}
-.diagram .node.focus {
-  border: 2px solid #d6ae6e;
-  background: #123d33;
-  color: #fff4db;
-}
-.diagram .node.focus small {
-  color: #eccb8e;
-}
-.diagram .node.focus .monogram {
-  color: #9e742d;
-}
 @media (max-width: 640px) {
   .relGroup {
     display: block;
@@ -879,14 +748,7 @@ summary {
   .profile > div {
     min-width: 0;
   }
-  .pedigreeTools .chip {
-    font-size: 12px;
-    padding: 6px 9px;
-  }
 
-  .familyRoot {
-    padding: 10px;
-  }
 }
 
 .worldGroups {
@@ -898,9 +760,7 @@ summary {
 .worldGroup {
   border-bottom: 1px solid var(--line);
 }
-.worldGroup summary,
-.familyRoot > summary,
-.familyFold > summary {
+.worldGroup summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -909,10 +769,10 @@ summary {
   color: var(--ink);
   font-weight: 550;
 }
-:is(.familyRoot, .familyFold, .worldGroup) > summary::-webkit-details-marker {
+.worldGroup > summary::-webkit-details-marker {
   display: none;
 }
-:is(.familyRoot, .familyFold, .worldGroup) > summary:before {
+.worldGroup > summary:before {
   content: '';
   flex: none;
   width: 7px;
@@ -922,15 +782,10 @@ summary {
   transform: rotate(-45deg);
   margin-right: 4px;
 }
-:is(.familyRoot, .familyFold, .worldGroup)[open] > summary:before {
+.worldGroup[open] > summary:before {
   transform: rotate(45deg);
 }
 .worldGroup summary span,
-.familyFold summary > small {
-  margin-left: auto;
-  color: var(--muted);
-  font: 13px system-ui;
-}
 .worldGroup .chips {
   margin: 0 0 15px;
 }
@@ -943,223 +798,4 @@ summary {
 }
 #worldInfo .sectionHead {
   margin-top: 0;
-}
-.familyRoot {
-  padding: 5px 16px;
-  margin: 9px 0;
-}
-.familyRoot > summary .print,
-.familyRoot > summary .monogram,
-.member .print,
-.member .monogram {
-  width: 42px;
-  font-size: 17px;
-  border-radius: 50%;
-  flex: none;
-}
-.familyRoot summary small {
-  display: block;
-  margin: 4px 0 0;
-  font: .875rem/1.4 Golos, system-ui, sans-serif;
-}
-.familyRoot .familyFold summary > small {
-  margin-left: auto;
-  white-space: nowrap;
-  align-self: flex-start;
-}
-.familyRoot > summary {
-  font: 650 1.45rem/1.2 var(--serif);
-}
-.familyRoot .member {
-  min-width: 0;
-  line-height: 1.3;
-}
-.member,
-.familyLine,
-.familyActions {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-}
-.familyLine {
-  justify-content: space-between;
-  padding: 9px 0 9px 18px;
-}
-.member small {
-  display: block;
-  margin: 4px 0 0;
-  font: .875rem/1.4 Golos, system-ui, sans-serif;
-}
-.familyKids {
-  border-left: 1px solid var(--gold);
-  padding-left: 12px;
-  margin: 7px 0 4px 10px;
-}
-.familyKids .familyKids .familyKids {
-  margin-left: 0;
-  padding-left: 4px;
-}
-.familyKids .familyLine,
-.familyKids .familyFold {
-  border-top: 1px solid var(--line);
-}
-.openMember {
-  padding: 10px;
-}
-.familyLine .member b,
-.familyFold .member b {
-  font: 600 1rem/1.3 Golos, system-ui, sans-serif;
-  overflow-wrap: anywhere;
-}
-.familyActions {
-  margin: 0 0 12px 19px;
-}
-@media (max-width: 600px) {
-  .familyRoot {
-    padding: 3px 11px;
-  }
-  .familyRoot .chip {
-    padding: 6px 9px;
-    font-size: 12px;
-  }
-  .familyKids .familyKids .member > .monogram,
-  .familyKids .familyKids .member > .print {
-    display: none;
-  }
-  .familyKids .familyKids .familyKids {
-    border-left: 0;
-  }
-  .familyRoot .familyFold summary > small {
-    white-space: normal;
-    flex: none;
-  }
-  .familyRoot .chips {
-    gap: 4px;
-  }
-}
-
-@media (max-width: 640px) {
-  main:has(#view) h1:first-child {
-    display: none;
-  }
-  main:has(#view) > .chips {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-  }
-  main:has(#view) > .chips .chip {
-    font-size: 12px;
-    padding: 6px 2px;
-    min-height: 52px;
-    flex-direction: column;
-    gap: 3px;
-    border-radius: 12px;
-  }
-  .pedigreeTools {
-    gap: 4px;
-  }
-  .pedigreeTools .chip {
-    min-height: 34px;
-    padding: 5px 7px;
-    font-size: 12px;
-  }
-  .pedigreeTools .chips {
-    gap: 3px;
-  }
-
-  .switches select {
-    font-size: 14px;
-  }
-}
-
-@media (max-width: 640px) {
-  .diagram .node .print,
-  .diagram .node .monogram {
-    width: 34px;
-    height: 34px;
-  }
-  .diagram .node {
-    gap: 2px;
-  }
-}
-
-.diagram.portraitsOnly .node b,
-.diagram.hideRoles .node small {
-  display: none;
-}
-.diagram.portraitsOnly .node .print,
-.diagram.portraitsOnly .node .monogram {
-  width: 6rem;
-  height: 6rem;
-  font-size: 2rem;
-}
-.diagram.portraitsOnly .node {
-  cursor: zoom-in;
-}
-html:has(.treeViewer[open]) {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-.treeViewer[open] {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  border: none;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--paper);
-  color: var(--ink);
-}
-.treeViewer .row {
-  padding: 6px 10px;
-  min-height: 60px;
-}
-.treeViewer strong {
-  overflow-wrap: anywhere;
-}
-.treeMini {
-  width: min(27vw, 130px);
-  height: 48px;
-  background: var(--tint);
-  border-radius: 6px;
-}
-.treeStage {
-  overflow: clip;
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-  background: var(--tint);
-}
-.treeStage:active { cursor: grabbing; }
-.treeBar {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  padding-block: 4px;
-}
-.treeBar button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 4px 8px;
-  color: var(--accent);
-  font-weight: 600;
-}
-.treeBar button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--paper);
-  border-radius: 20px;
-}
-.treeBar output {
-  min-width: 54px;
-  text-align: center;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion='off']) .diagram.moving {
-    transition: transform 180ms ease-out;
-  }
 }

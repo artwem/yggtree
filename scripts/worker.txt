@@ -32,6 +32,18 @@ self.addEventListener('message', event => {
     event.ports[0].postMessage({ shell, collection, files: SHELL, originals: ORIGINALS });
 });
 
+// Original URLs survive artwork revisions. Only serve the current edition.
+async function currentOriginal(path) {
+  const hit = await caches.match(path, { cacheName: collection });
+  if (!hit || !hit.ok) return;
+  const info = ORIGINALS[path.slice(base.length)];
+  const data = await hit.clone().arrayBuffer();
+  if (data.byteLength !== info.bytes) return;
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  if (hash === info.sha256) return hit;
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(base)) return;
@@ -44,7 +56,7 @@ self.addEventListener('fetch', event => {
   } else if (images.has(path)) {
     // A repair must bypass any incomplete or obsolete cached copy.
     if (req.headers.has('X-Yggtree-Download')) return;
-    event.respondWith(caches.match(path, { cacheName: collection }).then(hit =>
+    event.respondWith(currentOriginal(path).then(hit =>
       hit || (savedOnly ? Response.error() : fetch(req, { cache: 'no-store' }))));
   }
 });

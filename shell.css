@@ -1,0 +1,136 @@
+/* Compact page chrome. The navigation remains fixed when the title scrolls away. */
+:root {
+  --bottom-bar: calc(68px + env(safe-area-inset-bottom));
+  --top-bar: calc(60px + env(safe-area-inset-top));
+  scroll-padding-block: calc(var(--top-bar) + 10px) calc(var(--bottom-bar) + 10px);
+}
+body {
+  padding-bottom: calc(var(--bottom-bar) + 32px);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+#masthead {
+  position: sticky;
+  inset-block-start: 0;
+  padding-top: env(safe-area-inset-top);
+  margin-bottom: 18px;
+  z-index: 20;
+}
+#masthead > .wrap {
+  min-height: 60px;
+  gap: 5px;
+}
+#masthead .brand img { display: block; width: 36px; height: 36px; }
+#masthead .brand small { display: none; }
+#masthead .tools { margin-inline-start: auto; gap: 0; }
+#masthead :is(.tools > *, #pageBack), .iconAction {
+  width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 7px;
+  border-radius: 50%;
+  color: var(--accent);
+}
+#masthead .ico { width: 22px; height: 22px; }
+#pageTitle {
+  min-width: 0;
+  line-height: 1.1;
+  font: 650 1.05rem/1.15 Golos, sans-serif;
+}
+#masthead #nav {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+#masthead #nav a {
+  width: 25%;
+  min-height: 66px;
+  height: auto;
+  font-size: clamp(12px, .78rem, 16px);
+  gap: 4px;
+  text-align: center;
+}
+#masthead #nav a:focus-visible { outline-offset: -4px; }
+@media (max-width: 999px) {
+  .reading #masthead.receded:not(:focus-within) { top: calc(-1 * var(--top-bar) - 16px); }
+}
+@media (min-width: 1000px) {
+  :root { --bottom-bar: 0px; --top-bar: calc(72px + env(safe-area-inset-top)); }
+  #masthead > .wrap { min-height: 72px; gap: 12px; }
+  #masthead #nav {
+    position: static;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    width: auto;
+    margin-inline: auto;
+  }
+  #masthead #nav a {
+    min-height: 72px;
+    width: auto;
+    padding-inline: clamp(12px, 1.55vw, 24px);
+    gap: 8px;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+  #masthead .tools { margin: 0; }
+  #masthead .brand { font-size: 20px; }
+  #pageTitle { max-width: 18%; }
+  .reading #masthead.receded:not(:focus-within) { top: calc(-1 * var(--top-bar) - 20px); }
+  #sheet {
+    margin: auto;
+    max-height: min(80dvh, 760px);
+    border-radius: 18px;
+    padding-inline: 24px;
+  }
+  #sheet:has(input:not([type=search])) { height: auto; }
+}
+@media (max-width: 370px) {
+  #masthead .wrap { width: 97%; gap: 1px; }
+  #masthead .brand { font-size: 16px; }
+  #pageTitle { font-size: .9rem; }
+}
+#sheet .grip { padding-block: 6px; flex-wrap: nowrap; }
+#sheet .grip b { font-size: 1.05rem; }
+#sheet:not(:has(input[type=search])) { height: auto; }
+#sheet .preview { padding-bottom: 4px; }
+#toast:not(:empty) {
+  bottom: calc(var(--bottom-bar) + 12px);
+  max-width: min(94%, 38rem);
+  width: max-content;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  box-shadow: 0 6px 24px #051b1626;
+}
+#toast .btn { color: var(--ink); margin: 0; }
+#sourceBar { display: none; }
+@media (max-width: 480px) {
+  .searchRow { flex-wrap: wrap; }
+  .searchRow .find { flex-basis: 100%; }
+}
+html.immersive #masthead {
+  position: fixed;
+  inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+html.immersive #masthead > .wrap { min-height: 0; width: auto; }
+html.immersive #masthead #focusMode {
+  width: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding-inline: 14px;
+  border-radius: 24px;
+  box-shadow: 0 3px 16px #04171433;
+}
+html.immersive #masthead :is(#pageTitle, #pageBack, #nav, .brand, .tools > :not(#focusMode)),
+body:has(dialog[open], .tr-question, [data-round-active]) #masthead #nav { display: none; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-motion=off]) #masthead { transition: top .16s ease; }
+  :root:not([data-motion=off]) #sheet::backdrop { animation: shade-in .14s ease; }
+  :root:not([data-motion=off]) #root > article { animation: reveal .16s ease; }
+}
+@keyframes shade-in { from { opacity: 0; } }

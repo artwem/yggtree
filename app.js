@@ -2,27 +2,35 @@
 const $ = (s) => document.querySelector(s),
   root = $('#root'),
   key = 'yggtree.v1';
-const defaults = {
-  read: [],
-  scope: 'all',
-  safe: 0,
-  study: {},
-  recent: [],
-  stars: [],
-  theme: 'auto',
-  factStars: [],
-  bookmarks: [],
-  sceneStars: [],
-  eventStars: [],
-};
-const savedState = localStorage.getItem(key);
-window.S = { ...defaults, chooseReadingMode: !savedState, ...JSON.parse(savedState || '{}') };
-S.trail ??= S.recent.map(id => 'person/' + id);
+let savedState;
+let profileError = false;
+try {
+  savedState = localStorage.getItem(key);
+  window.S = profile.migrate(savedState ? JSON.parse(savedState) : null);
+} catch {
+  profileError = true;
+  window.S = profile.migrate();
+}
+function setProtection(mode) {
+  if (![0, 2].includes(mode)) throw RangeError('Неизвестный режим защиты');
+  S.safe = mode;
+  S.chooseReadingMode = false;
+  return save();
+}
+function setScope(scope) {
+  if (!['all', 's', 'g'].includes(scope)) throw RangeError('Неизвестный источник');
+  S.scope = scope;
+  return save();
+}
 function save() {
   try {
+    if (profileError) throw Error();
     localStorage.setItem(key, JSON.stringify(S));
+    return true;
   } catch {
-    notify('Не удалось сохранить данные. Проверьте свободное место.');
+    notify(profileError ? 'Профиль недоступен. Восстановите данные из копии.' :
+      'Не удалось сохранить данные. Проверьте свободное место.', {persistent:true});
+    return false;
   }
 }
 function esc(s) {
@@ -31,13 +39,10 @@ function esc(s) {
     (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x],
   );
 }
-function notify(text) {
-  $('#toast').textContent = text;
-  clearTimeout(notify.t);
-  notify.t = setTimeout(() => ($('#toast').textContent = ''), 3000);
-}
 const paths = {
   home: 'M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9',
+  info: 'M12 2a10 10 0 1 0 .01 0M12 11v6M12 7v.5',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   more: 'M4 11h2v2H4zM11 11h2v2h-2zM18 11h2v2h-2z',
   link: 'M10 14l4-4M7 12l-2 2a4 4 0 0 0 6 6l3-3M10 7l3-3a4 4 0 0 1 6 6l-2 2',
   expand: 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
@@ -91,18 +96,29 @@ const mnemonics = {
   sigurd: 'Обжёг палец, готовя сердце дракона, и понял язык птиц.',
 };
 const source = (c) => (c.book === 's' ? 'Светланов' : 'Гейман'),
-  inBook = (c) => S.scope === 'all' || S.scope === c.book;
+  inBook = (c) => !!c && (S.scope === 'all' || S.scope === c.book);
+function visible(c) {
+  return inBook(c) && (!S.safe || S.read.includes(c.id));
+}
+function visibleRefs(e) {
+  return refs(e).filter(r => visible(chap[r.id]));
+}
 function eligible(e) {
-  return (
-    (S.scope === 'all' && S.safe !== 2) ||
-    refs(e).some((r) => chap[r.id] && inBook(chap[r.id]) && (S.safe !== 2 || S.read.includes(r.id)))
-  );
+  return !!e && Object.hasOwn(db, e.id) &&
+    ((!S.safe && S.scope === 'all') || refs(e).some(r => visible(chap[r.id])));
 }
 function entities() {
   return DATA.filter(eligible);
 }
-function visible(c) {
-  return inBook(c) && (!S.safe || S.read.includes(c.id));
+function roleOf(e) {
+  return S.safe || (S.scope === 's' && /Гейман/.test(e.role)) ||
+    (S.scope === 'g' && /Светланов/.test(e.role)) ? e.kind : e.role;
+}
+function descriptionOf(e) {
+  return S.safe ? e.kind : sourceDescription(e);
+}
+function sourceDescription(e) {
+  return articleDescription(e);
 }
 const portraits =
   'odin thor loki freya frigg fenrir tyr heimdall baldr hel njord freyr bragi idunn sif skadi mimir ymir surtr jormungandr sleipnir sigurd brynhild gudrun gunnar'.split(
@@ -184,7 +200,13 @@ function sigil(e) {
   );
 }
 function art(e) {
-  const image = artwork.get({ tanngrisnir: 'goats', tanngnjostr: 'goats', muninn: 'huginn' }[e.id] || e.id);
+  return imageKnown(e) ? portraitArt(e) : sigil(e);
+}
+function portraitImage(e) {
+  return artwork.get({ tanngrisnir: 'goats', tanngnjostr: 'goats', muninn: 'huginn' }[e.id] || e.id);
+}
+function portraitArt(e) {
+  const image = portraitImage(e);
   if (!image) return sigil(e);
   const { sheet, i } = image;
   return `<span aria-hidden="true" class="print" style="background-image:url(assets/${sheet}.webp);background-position:${(i % 5) * 25}% ${Math.floor(i / 5) * 25}%"></span>`;
@@ -212,7 +234,19 @@ const empty = (msg = 'Здесь пока пусто') =>
   msg +
   (S.safe ? ' Проверьте отметки прочитанных глав в разделе «Книги».' : '') +
   '</p>';
+function entryRole(e) {
+  let role = roleOf(e);
+  // Both names point to the same paragraph in g47, which explicitly gives both families.
+  if (S.safe && visible(chap.g47) && ['vali', 'valiloki'].includes(e.id)) {
+    role = e.id === 'vali' ? 'сын Одина и Ринд' : 'сын Локи и Сигюн';
+  } else if (S.safe && ['vali', 'valiloki', 'skadi', 'skadiman'].includes(e.id)) {
+    const ref = visibleRefs(e)[0];
+    if (ref) role += ' · ' + source(chap[ref.id]) + ' · ' + chap[ref.id].title + ' § ' + ref.p;
+  }
+  return role;
+}
 function line(e) {
+  const role = entryRole(e);
   return (
     '<a class="entry row" href="#person/' +
     e.id +
@@ -221,7 +255,7 @@ function line(e) {
     '<span><b>' +
     esc(nameOf(e)) +
     '</b><small>' +
-    esc(S.safe === 2 ? e.kind : e.role) +
+    esc(role) +
     '</small></span>' +
     icon('right') +
     '</a>'
@@ -243,87 +277,12 @@ function near(a, b) {
     (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
   );
 }
-function ranked(query, kind) {
-  const q = norm(query);
-  return entities()
-    .filter((e) => !kind || e.kind === kind)
-    .map((e) => {
-      let names = [nameOf(e), e.name, e.s, ...(e.alt || []), ...(window.FORMS?.[e.id] || [])]
-        .filter(Boolean)
-        .map(norm);
-      return [
-        e,
-        !q
-          ? 0
-          : names.includes(q)
-            ? 0
-            : names.some((n) => n.startsWith(q))
-              ? 1
-              : names.some((n) => n.includes(q))
-                ? 2
-                : names.some((n) => near(n, q))
-                  ? 3
-                  : 4,
-      ];
-    })
-    .filter((x) => x[1] < 4)
-    .sort(([a, x], [b, y]) => x - y || nameOf(a).localeCompare(nameOf(b), 'ru'));
-}
-function matches(query, kind) {
-  return ranked(query, kind).map(([e]) => e);
-}
 function searchBox() {
   return (
     '<div class="searchRow"><label class="find row">' +
     icon('search') +
-    '<input id="query" type="search" placeholder="Поиск по атласу" aria-label="Поиск по справочнику" autocomplete="off"></label></div>'
+    '<input id="query" type="search" maxlength="160" placeholder="Поиск по каталогу" aria-label="Поиск по каталогу" autocomplete="off"></label></div>'
   );
-}
-function lookup(home) {
-  const q = $('#query'),
-    out = $('#results');
-  q.value = history.state?.query || '';
-  function update() {
-    let k = history.state?.kind || '';
-    let show = !home || !!q.value.trim();
-    if (home) $('#landing').hidden = show;
-    out.request = null;
-    if (home && show) {
-      out.pending = searchAtlas(out, q.value, history.state?.limits);
-      return;
-    }
-    const list = show ? matches(q.value, k) : [];
-    const term = norm(q.value);
-    if (term && !home) {
-      for (const [id, label] of allowedClues()) {
-        const e = db[id];
-        if ((!k || e.kind === k) && !list.includes(e) && (norm(label).includes(term) || near(norm(label), term)))
-          list.push(e);
-      }
-    }
-    out.innerHTML = show
-      ? '<p class="muted">Найдено · ' +
-        list.length +
-        '</p><div class="entries">' +
-        (list.map(line).join('') || empty('Совпадений нет. Попробуйте другое написание.')) +
-        '</div>'
-      : '';
-    document
-      .querySelectorAll('[data-kind]')
-      .forEach((x) => x.classList.toggle('active', x.dataset.kind === k));
-  }
-  q.oninput = () => {
-    history.replaceState({ ...history.state, query: q.value, limits: null }, '');
-    update();
-  };
-  document.querySelectorAll('[data-kind]').forEach(
-    (x) =>
-      (x.onclick = () => {
-        history.replaceState({ ...history.state, kind: x.dataset.kind }, '');
-        update();
-      }),
-  );
-  update();
 }
 function heading(title, href, label = 'Все') {
   return (
@@ -334,88 +293,6 @@ function heading(title, href, label = 'Все') {
     '</div>'
   );
 }
-function home() {
-  if (S.chooseReadingMode && !S.safe) {
-    root.innerHTML =
-      '<section class="hero welcome"><h1>Читаете книгу?</h1>' +
-      '<p>Отметьте прочитанные главы, чтобы скрыть будущие события. Загружать книгу необязательно.</p>' +
-      '<button class="btn" id="startReading">Читать без спойлеров</button></section>' +
-      '<button class="panel" id="openAtlas">Открыть атлас без ограничений →</button>';
-    function chooseMode(safe) {
-      S.safe = safe;
-      S.chooseReadingMode = false;
-      save();
-      if (safe) go('books');
-      else render();
-    }
-    $('#startReading').onclick = () => chooseMode(2);
-    $('#openAtlas').onclick = () => chooseMode(0);
-    return;
-  }
-  if (S.safe && !CHAPTERS.some(visible)) {
-    root.innerHTML =
-      '<section class="hero welcome"><h1>Что вы уже прочитали?</h1>' +
-      '<p>Отметьте главы выбранной книги, чтобы открыть факты и тренировки.</p>' +
-      '<a class="btn" href="#books">Выбрать главы</a></section>' +
-      '<a class="panel" href="#settings">Настроить защиту от спойлеров →</a>';
-    return;
-  }
-  const recent = S.recent.filter(i => db[i] && eligible(db[i]));
-  const ids = recent.length ? recent.slice(0, 6) :
-    [...new Set([...portraits, ...entities().map(e => e.id)])].filter(i => eligible(db[i])).slice(0, 6);
-  const facts = allFacts(),
-    item = facts[Math.floor(Date.now() / 86400000) % facts.length];
-  root.innerHTML =
-    searchBox() +
-    '<section id="results"></section><div id="landing">' +
-    visuals.feature() +
-    heading(recent.length ? 'Недавние' : 'Знакомство с героями', 'people', 'Справочник') +
-    '<div class="portraits">' +
-    (ids
-      .map((id) => '<a href="#person/' + id + '">' + art(db[id]) + '<b>' + esc(nameOf(db[id])) + '</b></a>')
-      .join('') || empty('Отметьте главы, чтобы открыть персонажей.')) +
-    '</div>' +
-    '<div class="shortcuts"><a href="#tree">' + icon('tree') + 'Древо</a>' +
-    '<a href="#tree/worlds">' + icon('compass') + 'Миры</a>' +
-    '<a href="#events">' + icon('hourglass') + 'События</a></div>' +
-    (item
-      ? '<a class="panel dailyFact" href="#facts/' +
-        item.key +
-        '"><div class="over">' +
-        icon('facts') +
-        ' Факт дня</div><p>' +
-        esc(item.text) +
-        '</p><small>' +
-        source(item.c) +
-        ' · ' +
-        esc(item.c.title) +
-        '</small></a>'
-      : '') +
-    '<a class="row panel" href="#study">' + icon('study') + ' Тренировки ' + icon('right') + '</a>' +
-    (!S.read.length
-      ? '<a class="panel row" href="#books">' +
-        icon('books') +
-        ' Отметить прочитанные главы или добавить EPUB ' +
-        icon('right') +
-        '</a>'
-      : '') +
-    '</div>';
-  lookup(true);
-}
-function directory() {
-  root.innerHTML =
-    '<h1>Справочник</h1>' +
-    searchBox() +
-    '<div class="chips">' +
-    ['', ...new Set(DATA.map((e) => e.kind))]
-      .map((k) => '<button class="chip" data-kind="' + k + '">' + (k || 'Все') + '</button>')
-      .join('') +
-    '</div><div class="chips"><a class="chip" href="#facts/pairs">Не перепутай</a>' +
-    '<a class="chip" href="#facts/edda">Старшая Эдда</a></div>' + visuals.views() + '<section id="results"></section>';
-  lookup(false);
-  visuals.directory();
-}
-
 window.PAIRS = [
   ['freyr', 'freya', 'Брат и сестра из ванов. Фрейру принадлежит золотой вепрь, Фрейе — ожерелье.'],
   ['frigg', 'freya', 'Фригг — мать Бальдра. Фрейя — сестра Фрейра.'],
@@ -447,11 +324,13 @@ function pairInScope(a, b) {
   if (S.scope === 'g' && ['skoll', 'sol', 'gullinbursti'].includes(a)) return false;
   return true;
 }
-function toggle(list, id) {
-  let i = list.indexOf(id);
-  if (i < 0) list.push(id);
-  else list.splice(i, 1);
-  save();
+function toggle(list, id, at) {
+  const name = profile.favorites.find(k => S[k] === list);
+  const index = list.indexOf(id);
+  const oldTime = S.savedAt[name + ':' + id];
+  const added = profile.toggleFavorite(S, name, id, at);
+  if (save() && !added) offerUndo(name, id, index, oldTime);
+  return added;
 }
 function star(list, id, label = 'Избранное') {
   return (
@@ -468,380 +347,43 @@ function star(list, id, label = 'Избранное') {
     '</button>'
   );
 }
-root.addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-list]');
-  if (!b) return;
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-list]');
+  if (!b || !profile.favorites.includes(b.dataset.list)) return;
   toggle(S[b.dataset.list], b.dataset.id);
-  for (const item of root.querySelectorAll('[data-list]')) {
-    if (item.dataset.list !== b.dataset.list || item.dataset.id !== b.dataset.id) continue;
-    const on = S[item.dataset.list].includes(item.dataset.id);
-    item.classList.toggle('on', on);
-    item.classList.toggle('added', on && item === b);
-    item.setAttribute('aria-pressed', String(on));
-  }
-  if (location.hash.startsWith('#saved')) render();
+  syncStars(b.dataset.list, b.dataset.id, b);
+  if (location.hash.startsWith('#saved') && !history.state.layer) render();
 });
 function allFacts() {
   return CHAPTERS.filter(visible).flatMap((c) => c.facts.map((f, i) => ({ ...f, c, key: c.id + '-' + i })));
 }
-function fact(f) {
-  return (
-    '<article class="panel"><div class="row spread"><a href="#books/' +
-    f.c.id +
-    '">' +
-    source(f.c) +
-    ' · ' +
-    esc(f.c.title) +
-    '</a>' +
-    star('factStars', f.key) +
-    '</div><p>' +
-    esc(f.text) +
-    '</p>' + chapterEvent(f.c, Number(f.key.split('-')[1])) + '<div class="row spread"><a href="#books/' +
-    f.c.id +
-    '/' +
-    f.p +
-    '">К тексту · § ' +
-    f.p +
-    '</a><a href="#study/' +
-    f.c.id +
-    '">Тренировка →</a></div></article>'
-  );
-}
-function chronology() {
-  const groups = [
-    ['Боги · по порядку глав Геймана', 'g', 0, 50],
-    ['Боги · по Светланову', 's', 0, 23],
-    ['Вольсунги и Сигурд', 's', 24, 43],
-    ['Велунд', 's', 45, 47],
-  ];
-  root.innerHTML +=
-    '<h2>Хронология</h2>' +
-    '<p class="muted">Сюжетные линии в порядке рассказа. Порядок глав не всегда совпадает со временем событий.</p>' +
-    groups
-      .map(([label, book, a, b]) => {
-        let list = CHAPTERS.filter(
-          (c) =>
-            c.book === book &&
-            +c.id.slice(1) >= a &&
-            +c.id.slice(1) <= b &&
-            !['g1', 'g2', 'g47'].includes(c.id) &&
-            visible(c),
-        );
-        return list.length
-          ? '<h2>' +
-              label +
-              '</h2><ol class="timeline">' +
-              list
-                .map(
-                  (c) =>
-                    '<li>' + visuals.scene(c) + chapterEvent(c) + '<a href="#books/' +
-                    c.id +
-                    '"><b>' +
-                    esc(c.title) +
-                    '</b></a><p>' +
-                    esc(c.summary) +
-                    '</p></li>',
-                )
-                .join('') +
-              '</ol>'
-          : '';
-      })
-      .join('');
-  if (!$('.timeline')) root.insertAdjacentHTML('beforeend', empty('Нет доступных событий.'));
-}
-
-function facts(id) {
-  let items = allFacts(),
-    one = items.find((f) => f.key === id);
-  let tabs = [
-    ['', 'Истории'],
-    ['pairs', 'Не перепутай'],
-    ['atlas', 'Ассоциации'],
-    ['edda', 'Старшая Эдда'],
-  ];
-  root.innerHTML =
-    '<h1>Факты</h1><div class="chips">' +
-    tabs
-      .map(
-        ([k, t]) =>
-          '<a class="chip ' + ((id || '') === k ? 'active' : '') + '" href="#facts/' + k + '">' + t + '</a>',
-      )
-      .join('') +
-    '</div><div id="collection"></div>';
-  const out = $('#collection');
-  if (one) {
-    out.innerHTML = fact(one) + '<a href="#facts">Все истории →</a>';
-    return;
-  }
-  if (S.safe === 2 && ['pairs', 'atlas'].includes(id)) {
-    out.innerHTML = empty('В строгом режиме доступны только истории из прочитанных глав.');
-    return;
-  }
-  if (id === 'pairs') {
-    let pairs = PAIRS.filter(
-      ([a, b]) =>
-        pairInScope(a, b) &&
-        [a, b].every((i) => eligible(db[i]) && (!S.safe || refs(db[i]).some((r) => visible(chap[r.id])))),
-    );
-    out.innerHTML = pairs.length
-      ? '<a class="btn primary" href="#study/pairs">Закрепить отличия</a><div class="duo">' +
-        pairs
-          .map(([a, b, t]) => '<div class="panel"><div class="pair">' +
-            [a, b].map(i => '<div>' + art(db[i]) + link(i) +
-              (S.safe ? '' : '<small>' + esc(db[i].role) + '</small>') + '</div>').join('') +
-            '</div><p>' + esc(t) + '</p></div>')
-          .join('') +
-        '</div>'
-      : empty();
-    return;
-  }
-  if (id === 'edda') {
-    out.innerHTML =
-      S.safe || S.scope !== 'all'
-        ? empty('Дополнительные источники доступны в режиме «Все книги» без ограничений.')
-        : '<p>«Речи Гримнира» · перевод и комментарии Генри Беллоуза</p><div class="duo">' +
-          [
-            [18, 'Вепря Сэхримнира варят для воинов каждый день. К вечеру он снова цел.'],
-            [19, 'Один угощает Гери и Фреки своей едой. Ему самому хватает вина.'],
-            [
-              20,
-              'Один беспокоится за обоих воронов, но больше всего боится, что не вернётся Мунин — память.',
-            ],
-            [25, 'На крыше чертога стоит коза Хейдрун. Она кормится ветвями, а воины получают от неё мёд.'],
-            [26, 'Рядом с козой кормится олень. Капли с его рогов попадают в источник Хвергельмир.'],
-            [32, 'Рататоск бегает по стволу ясеня и переносит слова между орлом и драконом.'],
-          ]
-            .map(
-              ([n, t]) =>
-                '<article class="panel"><p>' +
-                t +
-                '</p><a href="https://sacred-texts.com/book/the-poetic-edda/grimnismol" target="_blank" rel="noopener">Строфа ' +
-                n +
-                ' ↗</a></article>',
-            )
-            .join('') +
-          '</div>';
-    return;
-  }
-  if (id === 'atlas') {
-    out.innerHTML =
-      '<div class="entries">' +
-      (entities()
-        .filter((e) => !S.safe || refs(e).some((r) => S.read.includes(r.id)))
-        .sort((a, b) => Number(!!mnemonics[b.id]) - Number(!!mnemonics[a.id]))
-        .map((e) => line({ ...e, role: mnemonics[e.id] || e.role }))
-        .join('') || empty()) +
-      '</div>';
-    return;
-  }
-  out.innerHTML =
-    '<div class="row filters"><select id="topic" aria-label="Глава"><option value="">Все главы</option>' +
-    CHAPTERS.filter(visible)
-      .map((c) => '<option value="' + c.id + '">' + source(c) + ' · ' + esc(c.title) + '</option>')
-      .join('') +
-    '</select><button class="btn" id="shuffle">Наугад</button></div><div class="chips" id="selections"></div><small id="found"></small><div class="duo" id="cards"></div><button hidden id="loadFacts">Ещё истории ↓</button>';
-  const collections = {
-    'Все истории': '',
-    Один: 'g11 g18 s2 s7 s10',
-    'Локи и его дети': 'g16 g40 s8 s21',
-    'Приключения Тора': 'g17 g19 g32 s13 s14 s15 s16 s17 s18 s20',
-    Сокровища: 'g12 g23 s9 s12 s35 s37',
-    Герои: 's24 s26 s27 s28 s29 s30 s31 s32 s34 s35 s36 s37 s38 s39 s40 s41 s42 s43 s45 s46 s47',
-    Рагнарёк: 'g44 s22',
-  };
-  const saved = history.state?.facts;
-  if (saved?.cid && items.some(f => f.c.id === saved.cid)) $('#topic').value = saved.cid;
-  let collection = saved?.collection || '',
-    limit = saved?.limit || 24;
-  for (const [title, ids] of Object.entries(collections)) {
-    if (ids && !items.some((f) => ids.split(' ').includes(f.c.id))) continue;
-    let button = document.createElement('button');
-    button.className = 'chip';
-    button.textContent = title;
-    button.onclick = () => {
-      collection = ids;
-      $('#topic').value = '';
-      show();
-    };
-    button.dataset.chapters = ids;
-    $('#selections').append(button);
-  }
-  if (![...$('#selections').children].some(b => b.dataset.chapters === collection)) collection = '';
-  function show(random, more, key) {
-    if (!more) limit = 24;
-    const cid = $('#topic').value;
-    if (cid) collection = '';
-    for (let b of $('#selections').children)
-      b.classList.toggle('active', b.dataset.chapters === collection && !cid);
-    let a = items.filter((f) =>
-      cid ? f.c.id === cid : !collection || collection.split(' ').includes(f.c.id),
-    );
-    $('#found').textContent = 'Историй · ' + a.length;
-    const single = random ? a[Math.floor(Math.random() * a.length)] : a.find(f => f.key === key);
-    $('#cards').innerHTML = single ? fact(single) : a.slice(0, limit).map(fact).join('') || empty();
-    $('#loadFacts').hidden = !a.length || (a.length <= limit && !single);
-    history.replaceState({ ...history.state, facts: { cid, collection, limit, key: single?.key } }, '');
-  }
-  $('#loadFacts').onclick = () => {
-    limit += 24;
-    show(false, true);
-  };
-  $('#topic').onchange = () => show();
-  $('#shuffle').onclick = () => show(true);
-  show(false, true, saved?.key);
-}
-function person(id, tab) {
-  if (!Object.hasOwn(db, id)) {
-    root.innerHTML = empty('Карточка не найдена.');
-    return;
-  }
-
-  let e = db[id];
-  if (!e || !eligible(e)) {
-    root.innerHTML = empty('Карточка недоступна с текущими фильтрами.');
-    return;
-  }
-  S.recent = [id, ...S.recent.filter((x) => x !== id)].slice(0, 12);
-  recordVisit('person/' + id);
-  let rs = refs(e).filter((r) => chap[r.id] && inBook(chap[r.id]) && (S.safe !== 2 || S.read.includes(r.id)));
-  let names = [
-    ...new Set(
-      [e.name, e.s, ...(e.alt || []).filter((n) => !(window.FORMS?.[id] || []).includes(n))].filter(
-        (x) => x && x !== nameOf(e),
-      ),
-    ),
-  ];
-  if (S.safe === 2) names = [];
-  const family = kinship();
-  const canDraw = relations(id, false, family).some(([k]) => k === 'Родитель' || k === 'Ребёнок');
-  if (tab === 'stories' || tab === 'refs') tab = 'books';
-  if (!['links', 'books'].includes(tab) && !(tab === 'family' && canDraw)) tab = '';
-  const tabs = [
-    ['', 'Кратко'],
-    ['links', 'Связи'],
-    ...(canDraw ? [['family', 'Родословная']] : []),
-    ['books', 'В книгах'],
-  ];
-  let section = '';
-  if (tab === 'family' && canDraw) {
-    section =
-      '<div id="cardPedigree"></div>' + groupLinks(relations(id, false, family)).html + evidence(id, family);
-  } else if (tab === 'books') {
-    const chapters = new Map();
-    for (const { id, p } of rs) {
-      if (!chapters.has(id)) chapters.set(id, new Set());
-      chapters.get(id).add(p);
-    }
-    section = [...chapters].map(([key, paragraphs]) => {
-      const c = chap[key];
-      return '<article class="panel"><small>' + source(c) + '</small><h3><a href="#books/' +
-        key + '">' + esc(c.title) + '</a></h3>' +
-        (visible(c) ? '<p>' + esc(c.summary) + '</p><div class="chips">' +
-          [...paragraphs].map(p => '<a class="chip" href="#books/' + key + '/' + p + '">§ ' + p + '</a>').join('') +
-          '</div>' : '') + '</article>';
-    }).join('') || empty('Прямых упоминаний не найдено.');
-  } else {
-    const edges = relations(id, true, family);
-    const grouped =
-      e.world === id ? { html: worldGroups(id, edges), more: false } : groupLinks(edges, tab ? Infinity : 4);
-    section =
-      (tab
-        ? ''
-        : '<p class="lead">' +
-          esc(
-            S.safe === 2
-              ? 'Открыто по прочитанным главам. Полное описание доступно без строгого фильтра.'
-              : e.desc,
-          ) +
-          '</p>') +
-      (grouped.html || (tab ? empty('Связей по выбранным главам пока нет.') : '')) +
-      (grouped.more ? '<a href="#person/' + id + '/links">Все связи →</a>' : '') +
-      (tab ? evidence(id, family) : '');
-  }
-  root.innerHTML =
-    '<div class="row spread"><button id="back" class="row">' +
-    icon('back') +
-    ' Назад</button>' +
-    star('stars', id) +
-    '</div><div class="profile"><aside>' +
-    '<button class="portraitZoom" aria-label="Увеличить портрет" data-picture="' + id + '">' +
-    art(e) + icon('expand') + '</button>' +
-    '<p class="over">' +
-    esc(e.kind) +
-    '</p><h1>' +
-    esc(nameOf(e)) +
-    '</h1><p>' +
-    esc(S.safe === 2 ? '' : e.role) +
-    '</p>' +
-    (mnemonics[id] && S.safe !== 2 ? '<blockquote>' + mnemonics[id] + '</blockquote>' : '') +
-    '<small>' +
-    esc(names.join(' · ')) +
-    '</small></aside><div><div class="chips">' +
-    tabs
-      .map(
-        ([k, t]) =>
-          '<a class="chip ' +
-          ((tab || '') === k ? 'active' : '') +
-          '" href="#person/' +
-          id +
-          '/' +
-          k +
-          '">' +
-          t +
-          '</a>',
-      )
-      .join('') +
-    '</div>' +
-    (!tab ? atlasCard(e) : tab === 'links' && worldPoints[id] ? atlasResidents(e) : '') +
-    section +
-    '<div class="chips">' +
-    (e.kind === 'Места' && e.world === id && plateAllowed(e)
-      ? '<a class="chip" href="#tree/worlds/' + id + '">На карте миров</a>'
-      : '') +
-    (S.safe === 2 ? '' : '<a class="chip" href="#facts/atlas">Ассоциации</a>') +
-    '<a class="chip" href="#study/' +
-    id +
-    '">Проверить себя</a></div></div></div>';
-  if (matchMedia('(min-width:1000px)').matches) {
-    const side = document.createElement('aside');
-    side.className = 'directorySide';
-    side.innerHTML = searchBox() + '<section id="results"></section>';
-    const content = document.createElement('div');
-    content.className = 'detailPane';
-    content.append(...root.childNodes);
-    root.append(side, content);
-    root.classList.add('split');
-    lookup(false);
-  }
-  if ($('#cardPedigree')) drawPedigree($('#cardPedigree'), id, family);
-  $('#back').onclick = () => (history.state?.internal ? history.back() : go('people'));
-}
 function settings() {
-  root.innerHTML =
-    '<h1>Настройки</h1><section id="appearance" class="panel"></section><section class="panel"><h2>Спойлеры</h2>' +
-    ['Без ограничений', 'Без спойлеров в фактах и тренировках', 'Строгий режим']
-      .map(
-        (t, i) =>
-          '<label class="row"><input type="radio" name="safe" value="' +
-          i +
-          '" ' +
-          (S.safe === i ? 'checked' : '') +
-          '>' +
-          t +
-          '</label>',
-      )
-      .join('') +
-    '<p class="muted">Строгий режим также скрывает описания, связи и события вне прочитанных глав. Отметьте их в разделе «Книги».</p></section><section class="panel"><h2>Перенос на другое устройство</h2><p>Копия содержит настройки, прогресс, закладки и избранное. EPUB нужно загрузить отдельно.</p><div class="chips"><button class="btn primary" id="dump">Скачать JSON</button><label class="btn">Восстановить<input hidden type="file" accept=".json" id="restore"></label></div></section><p class="muted">Данные хранятся в этом браузере. При очистке они могут исчезнуть.</p><a href="https://github.com/artwem/yggtree" target="_blank" rel="noopener">YGGTREE на GitHub ↗</a>';
+  root.innerHTML = `<div class="bk">
+    <h1>Настройки</h1>
+    <section class="panel" id="appearance"></section>
+    <section class="panel" id="reading"><h2>Чтение</h2>
+      <label id="sourceSetting" class="row">Источник</label>
+      ${protectionControl()}<div id="readingHint">${readingHint()}</div>
+      <a href="#books">Мои книги</a>
+    </section>
+    <section class="panel"><h2>Данные</h2>
+      <p>Прогресс, история, избранное и настройки хранятся в этом браузере. Перед очисткой данных или сменой устройства сохраните копию.</p>
+      <div class="chips">
+        <button class="btn primary" id="dump">Сохранить резервную копию</button>
+        <label class="btn bk-import">Восстановить данные<input type="file" accept=".json,application/json" id="restore"></label>
+      </div>
+      <p id="restoreError" role="alert"></p>
+      <details><summary>Что входит в копию</summary>
+        <p>Файл JSON содержит настройки, прогресс чтения и занятий, историю, закладки и избранное.
+        Текст книг и оригиналы иллюстраций в копию не входят. При восстановлении уже подключённые книги останутся на устройстве.</p>
+      </details>
+    </section>
+  </div>`;
   visuals.settings();
-  document.querySelectorAll('[name=safe]').forEach(
-    (x) =>
-      (x.onchange = () => {
-        S.safe = Number(x.value);
-        S.chooseReadingMode = false;
-        save();
-        notify('Настройки сохранены');
-      }),
-  );
+  bindProtection($('#reading'), () => { $('#readingHint').innerHTML = readingHint(); });
+  bindBackup();
+}
+function bindBackup() {
   $('#dump').onclick = () => {
     let a = document.createElement('a');
     a.download = 'yggtree.json';
@@ -852,119 +394,98 @@ function settings() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   $('#restore').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const error = $('#restoreError');
+    error.textContent = '';
+    let data;
     try {
-      let { yggtree, data } = JSON.parse(await e.target.files[0].text());
-      if (
-        yggtree !== 1 ||
-        !['g', 's', 'all'].includes(data.scope) ||
-        ![0, 1, 2].includes(data.safe) ||
-        !['recent', 'read', 'stars', 'factStars'].every(
-          (k) => Array.isArray(data[k]) && data[k].every((i) => typeof i === 'string'),
-        ) ||
-        !validCollections(data) ||
-        !data.study ||
-        typeof data.study !== 'object'
-      )
-        throw Error();
-      if (Array.isArray(data.study) || !['auto', 'dark', 'light'].includes(data.theme)) throw Error();
-      for (const k of ['cards', 'days', 'confusion', 'routes', 'modes'])
-        if (data.study[k] && (typeof data.study[k] !== 'object' || Array.isArray(data.study[k])))
-          throw Error();
-      if (
-        Object.values(data.study.cards || {}).some(
-          (r) =>
-            !r ||
-            !Number.isInteger(r.stage) ||
-            r.stage < 0 ||
-            r.stage > 7 ||
-            !Number.isFinite(r.due) ||
-            !Number.isInteger(r.tries) ||
-            !Number.isInteger(r.hits) ||
-            (r.history && !Array.isArray(r.history)),
-        )
-      )
-        throw Error();
-      if (data.study.daily && !Array.isArray(data.study.daily.keys)) throw Error();
-      if (data.positions && typeof data.positions !== 'object') throw Error();
-      if (confirm('Заменить текущий прогресс и настройки данными из копии?')) {
-        localStorage.setItem(key, JSON.stringify(data));
-        location.reload();
-      }
+      data = profile.restore(JSON.parse(await file.text()));
     } catch {
-      notify('Не удалось прочитать копию YGGTREE');
+      error.textContent = 'Не удалось прочитать копию YGGTREE. Выберите исправный файл.';
+      return;
     }
+    if (!error.isConnected || !confirm('Заменить текущий прогресс и настройки данными из копии?')) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+    } catch {
+      error.textContent = 'Не удалось сохранить копию. Проверьте свободное место и повторите попытку.';
+      return;
+    }
+    location.reload();
   };
 }
 function go(...args) {
-  let h = '#' + args.filter((x) => x != null).join('/');
-  if (location.hash === h) render();
-  else {
-    rememberPage();
-    location.hash = h;
-  }
+  return atlasNav.visit('#' + args.filter(x => x != null).join('/'));
+}
+function render() {
+  return atlasNav.render();
 }
 function paint() {
   let dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
-  $('#theme').innerHTML = icon(dark ? 'sun' : 'moon');
   if ($('#appearance select[name=theme]')) $('#appearance select[name=theme]').value = S.theme;
   document.querySelector('meta[name=theme-color]').content = dark ? '#101918' : '#f8f6ee';
 }
-$('#theme').onclick = () => {
-  S.theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
-  save();
-  paint();
-};
 $('#scope').onchange = (e) => {
-  S.scope = e.target.value;
-  save();
+  setScope(e.target.value);
   render().then(() => e.target.focus({ preventScroll: true }));
 };
-const menu = { home: 'Главная', people: 'Справочник', tree: 'Древо', events: 'События', more: 'Ещё' };
-const extras = { gallery: 'Галерея', books: 'Книги', facts: 'Факты', study: 'Тренировки', settings: 'Настройки' };
 function more() {
-  root.innerHTML = '<h1>Ещё</h1><div class="duo">' + Object.entries(extras).map(([k, title]) =>
-    '<a class="panel row" href="#' + k + '">' + icon(k === 'gallery' ? 'compass' : k === 'settings' ? 'tune' : k) + title + icon('right') + '</a>'
-  ).join('') + '</div>';
+  const groups = [
+    ['Моя коллекция', [
+      ['saved', 'star', 'Избранное'],
+      ['saved/history', 'hourglass', 'История'],
+      ['books', 'books', 'Мои книги'],
+    ]],
+    ['Изучение', [
+      ['facts', 'facts', 'Факты и источники'],
+      ['study', 'study', 'Проверить себя'],
+    ]],
+    ['Приложение', [
+      ['settings', 'tune', 'Настройки'],
+      ['offline', 'download', 'Офлайн-доступ'],
+      ['about', 'info', 'Об атласе'],
+    ]],
+  ];
+  root.innerHTML = '<h1>Ещё</h1><div class="more-groups">' +
+    groups.map(([title, links]) => '<section><h2>' + title + '</h2>' +
+      links.map(([route, symbol, label]) =>
+        `<a href="#${route}">${icon(symbol)}<span>${label}</span>${icon('right')}</a>`
+      ).join('') + '</section>').join('') + '</div>';
 }
 
-// Each history entry owns its return state. Menu links also resume the last visit in this tab.
-const visits = new Map();
-let lastTree = '#tree', nextSelection, nextLayers;
-const controls = 'a, button, summary, input, select, [tabindex]';
-function sectionRoute(hash) {
-  return hash === '#facts/' ? '#facts' : hash || '#home';
+function offline() {
+  root.innerHTML = '<div class="bk"><h1>Офлайн-доступ</h1>' +
+    '<section class="panel" id="offline"></section>' +
+    '<section class="panel"><h2>Установка</h2><p id="installAtlas"></p></section></div>';
+  showCollection($('#offline'));
+  visuals.installation();
 }
-function rememberPage() {
-  if (root.dataset.route !== location.hash) return;
-  const dialog = $('.treeViewer[open]');
-  if (dialog) {
-    saveTree({ view: dialog.snapshot() });
-    if (location.hash.startsWith('#tree')) {
-      lastTree = location.hash;
-      const tree = { ...treeState(), view: null, lastView: dialog.snapshot() };
-      visits.set(lastTree, { ...history.state, tree });
-    }
-    return;
-  }
-  saveForest();
-  const route = sectionRoute(location.hash);
-  const active = document.activeElement;
-  const state = {
-    ...history.state,
-    scroll: scrollY,
-    filter: treeFilter(),
-    limits: [...root.querySelectorAll('.searchGroup')].map(d => d.limit),
-    opened: [...root.querySelectorAll('details')].map(d => d.open),
-    map: $('.mapFrame')?.snapshot(),
-    side: $('.directorySide')?.scrollTop,
-    strip: $('.portraits')?.scrollLeft,
-    focusIndex: [...root.querySelectorAll(controls)].indexOf(active),
-  };
-  history.replaceState(state, '');
-  if (route.startsWith('#tree')) lastTree = route;
-  if (!route.startsWith('#study') && !route.startsWith('#person')) visits.set(route, state);
+
+function about() {
+  root.innerHTML = `<article class="bk">
+    <h1>Об атласе</h1>
+    <p class="lead">YGGTREE · версия 2.0</p>
+    <p>Путеводитель по скандинавским мифам помогает вспомнить имя во время чтения или проследить судьбу героя от одной истории к другой.</p>
+    <h2>С чего начать</h2>
+    <p>В <a href="#home">Атласе</a> ищите по имени или примете. В карточке нажмите на имя родственника для краткой справки. Звезда сохраняет находку в <a href="#saved">избранном</a>.</p>
+    <p>В <a href="#books">Моих книгах</a> отметьте прочитанные главы и включите защиту от спойлеров. Файл книги понадобится только для чтения и поиска по полному тексту. Великое древо показывает все связи выбранных книг.</p>
+    <h2>Литературные источники</h2>
+    <ul><li>Нил Гейман, «Скандинавские боги»</li>
+    <li>Юрий Светланов, «Скандинавские сказания о богах и героях»</li>
+    <li><a href="#facts/edda">«Старшая Эдда»</a> в дополнительных материалах</li></ul>
+    <p>Авторы по-разному передают имена, родство и ход событий. Атлас сопоставляет эти версии. Порядок рассказов в ленте — один из возможных. Сверить детали можно в <a href="#facts">фактах и источниках</a>.</p>
+    <h2>Иллюстрации</h2>
+    <p>Картины и портреты созданы с помощью генеративных моделей. Внешность героев, одежда и обстановка отражают художественную интерпретацию.</p>
+    <a href="https://github.com/artwem/yggtree" target="_blank" rel="noopener">Исходный код на GitHub ↗</a>
+  </article>`;
 }
+
+atlasNav.screen('offline', offline, {section:'more',title:'Офлайн-доступ'});
+atlasNav.screen('about', about, {section:'more',title:'Об атласе'});
+
 // A short finger drift can suppress the browser's click even without scrolling.
 function enableTabTaps(bar) {
   let link, start, top, time;
@@ -990,103 +511,16 @@ function enableTabTaps(bar) {
     link.click();
   });
 }
-enableTabTaps($('#nav'));
-document.addEventListener('click', e => {
-  const a = e.target.closest('a[href^="#"]');
-  if (!a || a.closest('#sheet') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-  if (a.closest('#viewer')) $('#viewer').close();
-  if (a.matches('.relGroup a, .worldGroup a[href^="#person/"], .pair a, .comparison a[href^="#person/"]')) {
-    e.preventDefault();
-    const context = a.closest('.relGroup, .worldGroup, .comparison section')?.querySelector('h3, summary')?.firstChild.textContent;
-    const center = $('#nearby') ? nameOf(db[$('#from').value]) + ' · ' : '';
-    preview(a.hash.split('/')[1], center + (context || 'Не перепутай'), a);
-    return;
+// Screen dispatch never pushes a browser entry. Registered modules take precedence.
+function drawPage(id, extra, page) {
+  if (page === 'saved') return savedPage(id);
+  if (page === 'books') {
+    return renderBooks(root, id, Number(extra) || undefined);
   }
-  if (a.hash === '#tree' && location.hash.startsWith('#tree/')) {
-    e.preventDefault();
-    window.scrollTo(0, 0);
-    return;
-  }
-  nextLayers = a.matches('.node[href^="#tree/close/"]')
-    ? [...root.querySelectorAll('.layers input:checked')].map(x => x.value) : undefined;
-  if (a.matches('.entry, .portraits a')) {
-    nextSelection = [...a.parentElement.querySelectorAll('a[href^="#person/"]')].map(x => x.hash.split('/')[1]);
-  } else if (a.closest('.profile') && a.hash.startsWith('#person/' + location.hash.split('/')[1] + '/')) {
-    nextSelection = history.state?.selection;
-  } else if (a.id !== 'openEntry') nextSelection = undefined;
-  rememberPage();
-}, true);
-function restorePage(state) {
-  if (state.filter === treeFilter()) {
-    root.querySelectorAll('details').forEach((d, i) => {
-      if (state.opened?.[i] != null) d.open = state.opened[i];
-    });
-    for (const btn of root.querySelectorAll('.toggleGroups'))
-      if (!btn.parentElement.parentElement.querySelector('details:not([open])')) btn.textContent = 'Свернуть все';
-    if ($('.directorySide')) $('.directorySide').scrollTop = state.side || 0;
-    if ($('.portraits')) $('.portraits').scrollLeft = state.strip || 0;
-    if (!$('.treeViewer[open]')) {
-      const control = root.querySelectorAll(controls)[state.focusIndex];
-      control?.focus({ preventScroll: true });
-    }
-  }
-  window.scrollTo(0, state.scroll || 0);
-}
-let initialLayoutReady = false;
-async function render() {
-  $('#sheet')?.remove();
-  document.querySelector('.treeViewer[open]')?.dismiss();
-  if (location.hash === '#tree/time') history.replaceState(history.state, '', '#events');
-  root.dataset.route = location.hash;
-  let [page, id, extra] = location.hash.slice(1).split('/');
-  page ||= 'home';
-  const current = page === 'person' ? 'people' : Object.hasOwn(menu, page) ? page : 'more';
-  const scope = $('#scope');
-  $('#sourceBar').append(scope);
-  scope.value = S.scope;
-  $('#nav').innerHTML = Object.entries(menu)
-    .map(
-      ([k, v]) =>
-        '<a draggable="false" href="#' +
-        k +
-        '" ' +
-        (current === k ? 'aria-current="page"' : '') +
-        '>' +
-        icon(k === 'events' ? 'hourglass' : k) +
-        v +
-        '</a>',
-    )
-    .join('');
-  root.className = 'wrap';
-  root.replaceChildren();
-  root.onclick = null;
-  document.title = (menu[page] || extras[page] || 'Атлас') + ' · YGGTREE';
-  if (page === 'saved') savedPage(id);
-  else if (page === 'books') {
-    const route = location.hash;
-    await renderBooks(root, id, Number(extra) || undefined);
-    if (location.hash !== route) return;
-  } else if (page === 'tree') renderTree(root, id, extra);
-  else if (page === 'study') renderStudy(root, id, extra);
-  else (({ settings, more, gallery: atlasGallery, events, person, people: directory, facts, __proto__: null })[page] || home)(id, extra);
-  $('.searchRow')?.append(scope);
-  visuals.screen(page, id, extra);
-  const results = $('#results');
-  if (results?.pending) {
-    await results.pending;
-    if (!results.isConnected) return;
-  }
-  const state = history.state || {};
-  // Wait for the final line heights before restoring a long list on reload.
-  if (state.scroll && (document.readyState !== 'complete' || !initialLayoutReady)) {
-    const content = root.firstElementChild;
-    await new Promise(resolve => requestAnimationFrame(resolve));
-    await document.fonts.ready;
-    if (!content?.isConnected) return;
-  }
-  restorePage(state);
-  if (state.sheet && state.search) openSearch(state.search);
-  initialLayoutReady = true;
+  if (page === 'tree') return renderTree(root, id || 'great', extra);
+  if (page === 'study') return renderStudy(root, id, extra);
+  const draw = { settings, more, gallery:atlasGallery, events:drawStories, person, people:directory, facts, __proto__:null }[page];
+  return (draw || home)(id, extra);
 }
 document.addEventListener('keydown', (e) => {
   if ($('dialog[open]')) return;
@@ -1099,56 +533,29 @@ document.addEventListener('keydown', (e) => {
     $('#query').dispatchEvent(new Event('input'));
   }
 });
-history.scrollRestoration = 'manual';
-addEventListener(
-  'scroll',
-  () => {
-    if (initialLayoutReady && history.state?.ready) history.replaceState({ ...history.state, scroll: scrollY }, '');
-  },
-  { passive: true },
-);
-addEventListener('resize', () => {
-  for (const canvas of document.querySelectorAll('.canvas')) canvas.dispatchEvent(new Event('refit'));
-});
 
-addEventListener('popstate', () => {
-  if (history.state?.search && root.dataset.route === location.hash) {
-    openSearch(history.state.search);
-    return;
-  }
-  const panel = $('#sheet');
-  if (panel) {
-    panel.close();
-    panel.remove();
-    return;
-  }
-  const dialog = document.querySelector('.treeViewer[open]');
-  if (dialog) {
-    if (location.hash === root.dataset.route && treeState()) saveTree({ lastView: dialog.snapshot() });
-    dialog.dismiss();
-  } else if (treeState()?.view && location.hash === root.dataset.route) render();
-});
-addEventListener('hashchange', e => {
-  if (e.newURL !== location.href) return;
-  if (!history.state) {
-    const route = location.hash === '#tree' ? lastTree : sectionRoute(location.hash);
-    const state = { ...visits.get(route), ready: true, internal: true };
-    if (route.startsWith('#tree/close/') && nextLayers)
-      state.tree = { filter: treeFilter(), path: { active: nextLayers } };
-    nextLayers = undefined;
-    if (route.startsWith('#person/')) {
-      state.selection = nextSelection;
-      state.query = visits.get('#people')?.query;
-    }
-    history.replaceState(state, '', route);
-  }
-  nextSelection = undefined;
-  render();
-});
-history.replaceState({ ...history.state, ready: true }, '');
 $('#discover').onclick = () => openSearch();
+if (profileError || S.protectionNotice) {
+  const notice = document.createElement('p');
+  notice.className = 'wrap panel';
+  notice.id = 'protectionNotice';
+  notice.setAttribute('role', 'status');
+  notice.textContent = profileError
+    ? 'Не удалось открыть профиль. Данные не перезаписаны. Восстановите копию в настройках.'
+    : 'Вместо частичной защиты включена полная. Теперь скрыты также описания, связи и события непрочитанных глав. Изменить защиту можно в настройках.';
+  const dismiss = document.createElement('button');
+  dismiss.className = 'chip';
+  dismiss.textContent = 'Понятно';
+  dismiss.onclick = () => notice.remove();
+  notice.append(' ', dismiss);
+  root.before(notice);
+  delete S.protectionNotice;
+}
+if (savedState && !profileError && JSON.stringify(S) !== savedState) save();
+atlasNav.layer('storyFilters',drawStoryFilters);
+root.addEventListener('click',followStory);
 visuals.init();
-render();
+atlasNav.start();
 if ('serviceWorker' in navigator && window.isSecureContext)
   navigator.serviceWorker
     .register('./sw.js')
@@ -1165,4 +572,4 @@ if ('serviceWorker' in navigator && window.isSecureContext)
         });
       });
     })
-    .catch(() => notify('Офлайн-режим недоступен. Проверьте подключение.'));
+    .catch(() => notify('Офлайн-режим недоступен. Проверьте подключение.', {persistent:true}));

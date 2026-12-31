@@ -61,10 +61,10 @@ window.showCollection = (() => {
   });
 
   return function show(box) {
-    box.innerHTML = '<p role="status"></p>' +
-      '<p>В базовую версию входят разделы атласа, карта, миниатюры и 17 исходных картин.</p>' +
-      '<h3>Оригиналы иллюстраций</h3><p class="volume"></p><p role="status"></p>' +
-      '<button class="btn" disabled>Скачать всю коллекцию</button>' +
+    box.innerHTML = '<h2>Базовый набор</h2><p role="status"></p><p class="portraits-ready"></p>' +
+      '<p>Базовый набор включает тексты атласа, карты, портреты и миниатюры. Для увеличения иллюстраций в полном качестве без сети скачайте оригиналы.</p>' +
+      '<h2>Оригиналы иллюстраций</h2><p class="volume"></p><p role="status"></p>' +
+      '<button class="btn primary" disabled>Скачать всю коллекцию</button>' +
       '<button class="btn" disabled>Удалить загруженные оригиналы</button><p><small></small></p>';
     const [base, status] = box.querySelectorAll('[role=status]');
     const [save, remove] = box.querySelectorAll('button');
@@ -76,10 +76,12 @@ window.showCollection = (() => {
       base.textContent = 'Проверяем доступность офлайн…';
       status.textContent = '';
       volume.textContent = '';
+      const portraits = box.querySelector('.portraits-ready');
+      portraits.textContent = '';
       try {
         if (!sw || !window.caches) throw Error();
         if (!sw.controller) {
-          base.textContent = 'Загружаем атлас для работы офлайн…';
+          base.textContent = 'Ожидаем загрузку атласа. Если она не начинается, проверьте подключение и перезагрузите страницу.';
           return;
         }
         const { shell, files, collection, originals } = await inventory(sw.controller);
@@ -87,6 +89,9 @@ window.showCollection = (() => {
         const ready = await Promise.all(files.map(async file => (await required.match(file))?.status === 200));
         base.textContent = ready.every(Boolean) ? 'Атлас готов к работе офлайн'
           : 'Базовая версия загружена не полностью. Проверьте подключение.';
+        const faces = files.filter(file => /\/faces\d*\.webp$/.test(file));
+        portraits.textContent = faces.length && faces.every(file => ready[files.indexOf(file)])
+          ? 'Портреты доступны без сети.' : 'Часть портретов может быть недоступна без сети.';
         const entries = Object.entries(originals);
         const bytes = total(entries);
         const report = (count, remaining) => {
@@ -116,7 +121,7 @@ window.showCollection = (() => {
           report(count, total(pending));
           status.textContent = result || (!pending.length ? 'Все оригиналы доступны офлайн.'
             : count ? 'Коллекция загружена частично.' : '');
-          save.textContent = count && pending.length ? 'Повторить загрузку' : 'Скачать всю коллекцию';
+          save.textContent = count && pending.length ? 'Продолжить загрузку' : 'Скачать всю коллекцию';
           save.disabled = !pending.length;
           remove.disabled = !cache || !(await cache.keys()).length;
         };
@@ -125,12 +130,14 @@ window.showCollection = (() => {
         const storage = await navigator.storage?.estimate?.().catch(() => null);
         if (storage) box.querySelector('small').textContent = 'Данные сайта в браузере · ' + size(storage.usage);
       } catch {
-        base.textContent = 'Не удалось проверить офлайн-режим. Откройте настройки заново.';
+        base.textContent = 'Не удалось проверить офлайн-режим. Проверьте разрешение на хранение данных и перезагрузите страницу.';
         status.textContent = '';
       }
     }
     save.onclick = () => manage('save');
-    remove.onclick = () => manage('remove');
+    remove.onclick = () => {
+      if (confirm('Удалить оригиналы иллюстраций с устройства? Миниатюры и избранное сохранятся.')) manage('remove');
+    };
     manage();
   };
 })();

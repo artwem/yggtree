@@ -2,14 +2,16 @@
   'use strict';
   const nameOf = (e) =>
     window.nameOf(e) +
-    ({
-      vali: ' (Один)',
-      valiloki: ' (Локи)',
-      skadi: ' (великанша)',
-      skadiman: ' (хозяин Бреди)',
-      egil: ' (отец Тьяльви)',
-      egilarcher: ' (лучник)',
-    }[e.id] || '');
+    (S.safe
+      ? ''
+      : {
+          vali: ' (Один)',
+          valiloki: ' (Локи)',
+          skadi: ' (великанша)',
+          skadiman: ' (хозяин Бреди)',
+          egil: ' (отец Тьяльви)',
+          egilarcher: ' (лучник)',
+        }[e.id] || '');
   const formats = {
     quiz: 'Викторина',
     hint: 'Узнай по подсказкам',
@@ -19,15 +21,13 @@
     order: 'Порядок событий',
     truth: 'Правда или ложь',
     link: 'Пропущенное звено',
+    portrait: 'Портрет героя',
+    item: 'Узнай предмет',
+    world: 'Узнай мир',
+    scene: 'Узнай событие',
+    find: 'Найди героя на картине',
+    family: 'Родословная',
   };
-  const ranks = [
-    [0, 'Странник'],
-    [10, 'Слушатель сказаний'],
-    [50, 'Знаток рун'],
-    [150, 'Скальд'],
-    [350, 'Хранитель саг'],
-    [700, 'Мудрец Иггдрасиля'],
-  ];
   const routes = [
     [
       'Рождение мира',
@@ -122,13 +122,15 @@
     ['Кузнец Велунд', 'Проследите путь мастера от пленения до освобождения.', 'volund weland', 's45 s46 s47'],
   ];
   const unique = (xs) => [...new Set(xs)];
-  function shuffle(xs) {
-    const arr = xs.slice();
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
+  function randomOrder(seed) {
+    return function shuffle(xs) {
+      const arr = xs.slice();
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    };
   }
   // Calendar days in the local timezone, unaffected by daylight saving changes.
   function today() {
@@ -140,31 +142,21 @@
     for (const k of ['cards', 'days', 'confusion', 'routes', 'modes']) s[k] ||= {};
     return s;
   }
-  window.studyStats = () => {
-    const s = state(),
-      cards = Object.values(s.cards),
-      day = today();
-    let streak = 0,
-      end = s.days[day] ? day : day - 1;
-    while (s.days[end - streak]) streak++;
-    const learned = cards.filter((c) => c.stage >= 3).length;
-    const rank = ranks.filter(([n]) => n <= learned).at(-1)[1];
-    return { rank, learned, streak, due: cards.filter((c) => c.due <= day).length };
-  };
-
-  function build() {
-    const scope = S.scope || 'all';
-    const chapters = CHAPTERS.filter(
-      (c) => (scope === 'all' || scope === c.book) && (!S.safe || S.read.includes(c.id)),
-    );
-    const allowed = new Set(chapters.map((c) => c.id)),
-      refsById = {};
-    const people = entities().filter((e) => {
-      refsById[e.id] = refs(e).filter((r) => allowed.has(r.id));
-      return !S.safe || refsById[e.id].length;
-    });
+  function build(seed) {
+    const shuffle = randomOrder(seed);
+    const chapters = CHAPTERS.filter(visible);
+    const people = entities().map((e) => ({ ...e, role: roleOf(e) }));
+    const refsById = Object.fromEntries(people.map((e) => [e.id, visibleRefs(e)]));
     const byId = Object.fromEntries(people.map((e) => [e.id, e]));
     const names = Object.fromEntries(people.map((e) => [nameOf(e).toLowerCase(), e.id]));
+    // Wrong answers may name someone who appears only in a later chapter.
+    const unavailableNames = new Set();
+    if (S.safe) {
+      const forms = (e) =>
+        [e.name, e.s, ...(e.alt || []), ...(window.FORMS?.[e.id] || [])].filter(Boolean).map(norm);
+      for (const e of DATA) if (!byId[e.id]) for (const name of forms(e)) unavailableNames.add(name);
+      for (const e of people) for (const name of forms(e)) unavailableNames.delete(name);
+    }
     const questions = [];
     function add(q) {
       q.ids ||= [];
@@ -202,15 +194,18 @@
           .map((e) => e.id);
         const answerId = names[f.answer.toLowerCase()];
         if (answerId && !ids.includes(answerId)) ids.unshift(answerId);
-        const common = { ch: c.id, p: f.p, ids, why: f.text };
+        const common = { fact: i, ch: c.id, p: f.p, ids, why: f.text };
         const key = c.id + '.' + i;
+        const wrong = S.safe ? f.wrong.filter((option) => !unavailableNames.has(norm(option))) : f.wrong;
+        if (!timeline.some((t) => t.p === f.p)) timeline.push(f);
+        if (!wrong.length) return;
         add({
           ...common,
           key: 'q.' + key,
           mode: 'quiz',
           question: f.q,
           answer: f.answer,
-          options: [f.answer, ...f.wrong],
+          options: [f.answer, ...wrong],
         });
         add({
           ...common,
@@ -218,9 +213,8 @@
           mode: 'truth',
           question: f.q,
           answer: f.answer,
-          falseAnswer: f.wrong[0],
+          falseAnswer: wrong[0],
         });
-        if (!timeline.some((t) => t.p === f.p)) timeline.push(f);
       });
       timeline.sort((a, b) => a.p - b.p);
       for (let i = 0; i + 2 < timeline.length; i += 3) {
@@ -242,6 +236,7 @@
         const group = story.slice(i, i + 3);
         const events = group.map((c) => c.facts[0]);
         add({
+          proof: group.map((c) => [c.id, c.facts[0].p]),
           key: 'story.' + group.map((c) => c.id).join('.'),
           mode: 'order',
           question:
@@ -253,13 +248,17 @@
         });
       }
     }
-    if (S.safe === 2) return { chapters, people, byId, names, questions, refsById };
+    const stories = availableStories();
+    const scenes = stories.flatMap((story) => story.scenes);
+    addScenes(scenes, byId, add, shuffle);
+    if (S.safe) return { chapters, people, byId, names, questions, refsById, stories };
     for (const e of people) {
       const others = people.filter((x) => x.id !== e.id && nameOf(x) !== nameOf(e) && x.role !== e.role);
       const near = others.filter((x) => x.kind === e.kind);
       const far = others.filter((x) => x.kind !== e.kind);
       const candidates = [...near, ...far];
       const base = { ids: [e.id], why: nameOf(e) + ' — ' + e.role + '.' };
+      addPortrait(e, near, base, add, shuffle);
       // Show a unique clue immediately, even when two siblings share a parent.
       const hints = [e.kind, e.role];
       const firstLink = related(e)[0];
@@ -336,6 +335,7 @@
         );
         const pool = wrong.filter((x) => x.kind === target.kind);
         if (wrong.length < 3) continue;
+        if (k === 'Родитель') addFamily(e, target, related, wrong, proof, add, shuffle);
         const role =
           { Ребёнок: 'один из детей', Родитель: 'один из родителей', Супруги: 'супруг или супруга' }[k] ||
           k.toLowerCase();
@@ -372,612 +372,861 @@
             why,
           });
       }
-    return { chapters, people, byId, names, questions, refsById };
+    return { chapters, people, byId, names, questions, refsById, stories };
   }
 
-  window.trainingCount = () => build().questions.length;
+  function addPortrait(e, near, base, add, shuffle) {
+    const mode = worldPoints[e.id]
+      ? 'world'
+      : e.kind === 'Предметы'
+        ? 'item'
+        : ['Боги', 'Герои', 'Великаны'].includes(e.kind)
+          ? 'portrait'
+          : null;
+    if (!mode || !artwork.has(e.id) || !imageKnown(e)) return;
+    const others = near.filter((x) => mode !== 'world' || worldPoints[x.id]);
+    add({
+      ...base,
+      key: mode + '.' + e.id,
+      mode,
+      artId: e.id,
+      question: { world: 'Какой мир изображён?', item: 'Что изображено?', portrait: 'Кто на портрете?' }[
+        mode
+      ],
+      alternative:
+        e.id === 'volsung'
+          ? 'Кто был отцом Сигмунда и Сигни?'
+          : 'Выберите карточку по описанию «' + e.role + '».',
+      answer: nameOf(e),
+      options: [nameOf(e), ...shuffle(others).slice(0, 3).map(nameOf)],
+    });
+  }
+
+  function addFamily(child, parent, related, wrong, proof, add, shuffle) {
+    const edge = related(parent).find(([kind, id]) => kind === 'Родитель' && id !== child.id);
+    if (!edge) return;
+    const [, grand, refs] = edge;
+    const options = shuffle(wrong.filter((x) => x.id !== grand))
+      .slice(0, 3)
+      .map(nameOf);
+    if (!options.length) return;
+    const chain = [nameOf(db[grand]), nameOf(parent), nameOf(child)];
+    add({
+      key: ['family', grand, parent.id, child.id].join('.'),
+      mode: 'family',
+      ids: [grand, parent.id, child.id],
+      ch: proof[0][0],
+      p: proof[0][1],
+      proof: [...refs, ...proof],
+      question: 'Кого не хватает между двумя поколениями?',
+      chain,
+      answer: chain[1],
+      options: [chain[1], ...options],
+      why: chain.join(' → ') + '. Стрелка ведёт от родителя к ребёнку.',
+    });
+  }
+
+  function addScenes(stories, byId, add, shuffle) {
+    const scenes = stories.filter((e) => e.image);
+    for (const e of scenes) {
+      const v = e.versions[0];
+      const marks = e.marks.filter((m) => byId[m.id] && m.point);
+      const base = {
+        scene: e,
+        ch: v.chapter,
+        p: v.paragraphs[0],
+        proof: e.versions.map((a) => [a.chapter, a.paragraphs[0]]),
+        ids: unique(e.versions.flatMap((a) => Object.keys(a.roles))).filter((id) => byId[id]),
+      };
+      add({
+        ...base,
+        key: 'scene.' + e.id,
+        mode: 'scene',
+        question: 'Какой эпизод изображён?',
+        answer: e.title,
+        options: [
+          e.title,
+          ...shuffle(scenes.filter((x) => x.id !== e.id))
+            .slice(0, 3)
+            .map((x) => x.title),
+        ],
+        alternative: 'О каком эпизоде речь? ' + v.story,
+        why: v.story,
+      });
+      if (marks.length < 2) continue;
+      for (const m of marks) {
+        const role = m.notes[0][2];
+        if (marks.some((x) => x !== m && x.notes[0][2] === role)) continue;
+        const answer = nameOf(byId[m.id]);
+        add({
+          ...base,
+          key: 'find.' + e.id + '.' + m.id,
+          mode: 'find',
+          marks,
+          target: m.id,
+          question: 'Выберите метку героя «' + answer + '».',
+          alternative: 'Кто это? ' + role,
+          options: marks.map((x) => nameOf(byId[x.id])),
+          answer,
+          why: answer + ' — ' + role,
+        });
+      }
+    }
+  }
+
+  const seed = () => Math.floor(Math.random() * 4294967296);
+  const isMode = (key) => Object.hasOwn(formats, key);
+  function settings(value = {}) {
+    return {
+      mode: isMode(value?.mode) ? value.mode : 'auto',
+      flash: value?.flash === true,
+      marathon: value?.marathon === true,
+      size: [5, 10, 20].includes(value?.size) ? value.size : 10,
+    };
+  }
+  // Alternate overdue, missed and unfamiliar material, rotating formats within each queue.
+  function plan(pool, cards, limit, shuffle) {
+    const day = today();
+    const beginner = Object.keys(cards).length < 10;
+    const queues = [new Map(), new Map(), new Map(), new Map()];
+    const priority = (q) => {
+      if (S.read.includes(q.ch)) return 0;
+      if (
+        beginner &&
+        (['odin', 'thor', 'loki', 'freya', 'asgard', 'mjolnir'].includes(q.ids[0]) ||
+          ['g6', 's2', 's3'].includes(q.ch))
+      )
+        return 1;
+      return 2;
+    };
+    for (const q of shuffle(pool).sort((a, b) => priority(a) - priority(b))) {
+      const rec = cards[q.key];
+      const queue = queues[rec?.miss ? 0 : rec?.due <= day ? 1 : !rec ? 2 : 3];
+      if (!queue.has(q.mode)) queue.set(q.mode, []);
+      queue.get(q.mode).push(q);
+    }
+    const result = [],
+      used = new Map(),
+      facts = new Set(),
+      deferred = [];
+    const cycle = [0, 1, 2, 1, 2];
+    let turn = 0;
+    while (result.length < limit) {
+      let active = queues[3];
+      for (let i = 0; i < cycle.length; i++) {
+        const queue = queues[cycle[turn++ % cycle.length]];
+        if (queue.size) {
+          active = queue;
+          break;
+        }
+      }
+      if (!active.size) break;
+      const weight = (mode) =>
+        (used.get(mode) || 0) * 10 +
+        (beginner && ['hint', 'portrait', 'quiz', 'back'].includes(mode) ? 0 : 1);
+      const mode = [...active.keys()].sort((a, b) => weight(a) - weight(b))[0];
+      const list = active.get(mode);
+      const q = list.shift();
+      if (!list.length) active.delete(mode);
+      const fact = q.ch + '.' + q.fact;
+      if (q.fact != null && facts.has(fact)) {
+        deferred.push(q.key);
+        continue;
+      }
+      facts.add(fact);
+      result.push(q.key);
+      used.set(mode, (used.get(mode) || 0) + 1);
+    }
+    return result.concat(deferred).slice(0, limit);
+  }
+
+  function gradeCard(s, q, grade, hint, confused) {
+    const rec = (s.cards[q.key] ||= { tries: 0, hits: 0 });
+    const day = today(),
+      prev = rec.stage || 0;
+    const level =
+      grade === 0
+        ? 0
+        : hint || rec.due > day
+          ? Math.max(1, prev)
+          : grade === 1
+            ? Math.max(1, prev - 1)
+            : Math.min(7, prev + (grade === 3 ? 2 : 1));
+    (rec.history ||= []).push([day, grade, hint]);
+    rec.tries++;
+    rec.stage = level;
+    rec.due = day + [0, 1, 3, 7, 14, 30, 60, 120][level];
+    rec.miss = grade === 0;
+    if (grade) rec.hits++;
+    if (confused.length === 2 && confused.every(Boolean) && confused[0] !== confused[1]) {
+      const key = confused.sort().join('|');
+      s.confusion[key] = (s.confusion[key] || 0) + 1;
+    }
+    s.days[day] = (s.days[day] || 0) + 1;
+  }
+
+  window.studyStats = () => {
+    const cards = Object.values(state().cards);
+    return {
+      learned: cards.filter((c) => c.stage >= 3).length,
+      due: cards.filter((c) => c.due <= today()).length,
+    };
+  };
+  window.trainingCount = () => build(0).questions.length;
   window.renderStudy = function (root, id, extra) {
     const s = state();
-    const { chapters, people, byId, names, questions, refsById } = build();
+    let r = s.round;
+    if (
+      !r ||
+      !Array.isArray(r.keys) ||
+      !Array.isArray(r.grades) ||
+      !Number.isInteger(r.seed) ||
+      !Number.isInteger(r.index) ||
+      r.index < 0 ||
+      r.index > r.keys.length ||
+      !r.keys.every((k) => typeof k === 'string') ||
+      new Set(r.keys).size !== r.keys.length ||
+      !r.grades.every((g) => [0, 1, 2, 3].includes(g)) ||
+      r.grades.length > r.keys.length ||
+      ![r.index, r.index + 1].includes(r.grades.length) ||
+      typeof r.topic !== 'string'
+    )
+      r = null;
+    const roundSeed = r?.seed ?? seed();
+    const { chapters, people, byId, names, questions, refsById, stories } = build(roundSeed);
+    const bank = new Map(questions.map((q) => [q.key, q]));
     const chapter = (cid) => chapters.find((c) => c.id === cid);
     const practice = (q) => s.cards[q.key];
-    const due = (q) => practice(q)?.due <= today();
-    const mistake = (q) => !!practice(q)?.miss;
-    const missed = questions.filter(mistake);
-    const pairs = questions.filter((q) => q.pair);
-    const deck = questions.filter((q) => ['quiz', 'hint', 'link'].includes(q.mode));
+    const missed = questions.filter((q) => practice(q)?.miss);
+    const opts = settings(s.settings);
     const box = document.createElement('section');
     box.className = 'training';
     root.replaceChildren(box);
-    function tag(type, content, cls = '') {
+    function tag(type, content = '', cls = '') {
       const el = document.createElement(type);
       el.className = cls;
       el.append(content);
       return el;
     }
-    const group = (...items) => {
-      const out = tag('div', '', 'tr-flex');
-      out.append(...items);
-      return out;
-    };
     const note = (t) => tag('p', t, 'muted');
-    const heading = (t) => tag('h3', t);
     function button(t, action, cls = '') {
       const el = tag('button', t, 'btn ' + cls);
       el.type = 'button';
       el.onclick = action;
       return el;
     }
-    function page(title, back = home) {
-      box.replaceChildren();
-      if (back) box.append(button('← ' + (back === home ? 'Тренировки' : 'Назад'), back, 'tr-back'));
+    function linkTo(title, href, cls = '') {
+      const el = tag('a', title, cls);
+      el.href = href;
+      return el;
+    }
+    function details(title, ...items) {
+      const el = tag('details', tag('summary', title));
+      el.append(...items);
+      return el;
+    }
+    function page(title) {
       const h = tag('h2', title);
       h.tabIndex = -1;
-      box.append(h);
+      box.replaceChildren(h);
       h.focus({ preventScroll: true });
-      if (box.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+      window.scrollTo(0, 0);
     }
     function empty() {
       box.append(
         note(
           S.safe
-            ? 'Нет заданий для прочитанных глав. Отметьте главу в разделе «Книги».'
-            : 'В этой подборке нет заданий. Выберите другую книгу или тему.',
+            ? 'Нет доступных заданий. Отметьте прочитанные главы или выберите другую тему.'
+            : 'Для этой темы нет доступных заданий. Выберите другую тему или источник.',
         ),
-        button('К книгам', () => go('books')),
+        linkTo('Мои книги', '#books', 'btn'),
+        linkTo('Выбрать тему', '#study/topics', 'btn'),
       );
-    }
-    function choice(title, subtitle, action) {
-      const el = button(tag('strong', title), action, 'tr-choice');
-      el.append(tag('span', subtitle, 'muted'));
-      return el;
-    }
-    const grid = (...children) => {
-      const el = group(...children);
-      el.className = 'tr-grid';
-      return el;
-    };
-    const chips = (ids) =>
-      group(...ids.filter((x) => byId[x]).map((x) => button(nameOf(byId[x]), () => go('person', x), 'chip')));
-    let count = 10;
-    function home() {
-      page('Тренировки', null);
-      const stats = window.studyStats();
-      const head = tag('div', heading(stats.rank), 'panel tr-head');
-      const done = dailyProgress();
-      head.append(
-        note(
-          'Серия дней · ' +
-            stats.streak +
-            '   /   Выучено · ' +
-            stats.learned +
-            '   /   К повторению · ' +
-            questions.filter(due).length,
-        ),
-      );
-      head.append(
-        group(
-          button(
-            done >= 10 ? 'Ещё 10 заданий' : done ? 'Продолжить · ' + done + ' из 10' : 'Тренировка дня · 10',
-            daily,
-            'primary',
-          ),
-          button('Мой прогресс', report),
-        ),
-      );
-      box.append(head);
-      if (!questions.length) {
-        empty();
-        return;
-      }
-      box.append(
-        grid(
-          choice('Повторение', questions.filter(due).length + ' на сегодня', () =>
-            run(
-              'Повторение',
-              questions.filter(due).sort((a, b) => practice(a).due - practice(b).due),
-            ),
-          ),
-          choice('Мои ошибки', missed.length + ' для разбора', () => run('Мои ошибки', shuffle(missed))),
-          choice('Карточки', deck.length + ' · самооценка', () =>
-            run('Карточки', adaptive(deck), { flash: true }),
-          ),
-          choice('Часто путают', pairs.length + ' сравнений', () => pairRound()),
-          choice('Маршруты', 'По героям и сюжетам', journeys),
-          choice('По главам', 'Повторить прочитанное', chapterList),
-          choice('Только новые', 'Без повторений', () =>
-            run('Только новые', shuffle(questions.filter((q) => !practice(q)))),
-          ),
-          choice('Марафон', 'До первой ошибки', () =>
-            run('Марафон', shuffle(questions), { limit: Infinity, marathon: true }),
-          ),
-        ),
-      );
-      const sizes = group();
-      for (const n of [5, 10, 20]) {
-        const b = button(
-          String(n),
-          () => {
-            count = n;
-            home();
-          },
-          'chip' + (count === n ? ' active' : ''),
-        );
-        b.setAttribute('aria-pressed', String(n === count));
-        sizes.append(b);
-      }
-      box.append(
-        group(heading('Заданий за подход'), sizes),
-        button('Смешанный раунд', () => run('Смешанный раунд', adaptive(questions)), 'primary'),
-      );
-      const modes = grid();
-      for (const [key, label] of Object.entries(formats)) {
-        const pool = questions.filter((q) => q.mode === key);
-        const b = choice(label, pool.length + ' заданий', () => run(label, adaptive(pool)));
-        b.disabled = !pool.length;
-        modes.append(b);
-      }
-      box.append(heading('Форматы'), modes);
-    }
-    function adaptive(pool) {
-      const priority = (q) => (mistake(q) ? 0 : due(q) ? 1 : !practice(q) ? 2 : 3);
-      return shuffle(pool).sort((a, b) => priority(a) - priority(b));
-    }
-    function dailyProgress() {
-      return s.daily?.day === today() ? s.daily.keys.length : 0;
-    }
-    function daily() {
-      if (!dailyProgress()) s.daily = { day: today(), keys: [] };
-      const bonus = dailyProgress() >= 10;
-      const limit = bonus ? 10 : 10 - dailyProgress();
-      const available = adaptive(questions.filter((q) => bonus || !s.daily.keys.includes(q.key)));
-      const plan = [];
-      function take(pool, n) {
-        for (const q of pool) {
-          if (!n || plan.length >= limit) break;
-          if (!plan.includes(q)) {
-            plan.push(q);
-            n--;
-          }
-        }
-      }
-      take(
-        available.filter((q) => q.mode === 'link' && q.ids.length > 1),
-        1,
-      );
-      take(available.filter(mistake), 2);
-      take(
-        available.filter((q) => due(q) && !mistake(q)),
-        4,
-      );
-      take(
-        available.filter((q) => !practice(q)),
-        3,
-      );
-      take(available, limit);
-      run('Тренировка дня', shuffle(plan), { daily: !bonus, limit });
-    }
-    function pairRound() {
-      run('Часто путают', adaptive(pairs));
-    }
-    function chapterList() {
-      page('По главам');
-      for (const c of chapters)
-        box.append(
-          choice(
-            c.title,
-            (c.book === 'g' ? 'Гейман' : 'Светланов') + ' · ' + c.facts.length + ' фактов',
-            () => topic(c.id, chapterList),
-          ),
-        );
-    }
-    function topic(key, back = home) {
-      const c = chapter(key),
-        e = byId[key];
-      const pool = questions.filter((q) => (c ? q.ch === key : e && q.ids.includes(key)));
-      page(c?.title || (e && nameOf(e)) || 'Тематическая тренировка', back);
-      if (!pool.length) return empty();
-      const start = (opts) =>
-        run(c?.title || nameOf(e), adaptive(opts.flash ? pool.filter((q) => deck.includes(q)) : pool), {
-          ...opts,
-          back: () => topic(key, back),
-        });
-      box.append(
-        note((c?.summary || e?.role || '') + ' · Заданий в подборке — ' + pool.length),
-        group(
-          button('Начать', () => start({}), 'primary'),
-          button('Карточки', () => start({ flash: true })),
-        ),
-      );
-    }
-    function journeys() {
-      page('Маршруты');
-      const list = grid();
-      routes.forEach(([title, intro, ids, ch], i) => {
-        const story = ch.split(' ').map(chapter).filter(Boolean);
-        if (!story.length) return;
-        if (S.safe === 2) {
-          title = story[0].title;
-          intro = story[0].summary;
-        }
-        const cast = unique([
-          ...ids.split(' ').filter((x) => byId[x]),
-          ...people
-            .filter((e) => refsById[e.id].some((r) => story.some((c) => c.id === r.id)))
-            .map((e) => e.id),
-        ]).slice(0, 6);
-        const pool = questions.filter(
-          (q) =>
-            story.some((c) => c.id === q.ch) ||
-            (!q.ch && ['hint', 'back', 'link'].includes(q.mode) && cast.includes(q.ids[0])),
-        );
-        function detail() {
-          page(title, journeys);
-          box.append(note(intro), heading('Карточки'), chips(cast));
-          const train = () => run(title, adaptive(pool), { route: i, back: detail });
-          box.append(button('Начать тренировку', train, 'primary'), heading('Факты'));
-          for (const c of story) {
-            const facts = tag('details', tag('summary', c.title));
-            for (const f of c.facts)
-              facts.append(
-                tag('p', f.text),
-                button('К тексту · § ' + f.p, () => go('books', c.id, f.p), 'tr-back'),
-              );
-            box.append(facts);
-          }
-        }
-        const attempted = pool.filter((q) => practice(q)?.tries).length;
-        const learned = pool.filter((q) => practice(q)?.stage >= 3).length;
-        list.append(
-          choice(
-            title,
-            story.length + ' гл. · Заданий: ' + pool.length +
-              (attempted ? ' · Попробовано: ' + attempted + ' · Освоено: ' + learned : ''),
-            detail,
-          ),
-        );
-      });
-      if (!list.children.length) return empty();
-      box.append(list);
     }
 
-    function report() {
-      page('Мой прогресс');
-      const stats = window.studyStats();
-      const next = ranks.find(([n]) => n > stats.learned);
-      const scores = Object.values(s.cards);
-      const total = scores.reduce((a, x) => a + x.tries, 0);
-      const accuracy = total ? Math.round((100 * scores.reduce((a, x) => a + x.hits, 0)) / total) : 0;
-      box.append(
-        heading(stats.rank),
-        note('Выучено · ' + stats.learned + '   /   Ответов · ' + total + '   /   Верно · ' + accuracy + '%'),
+    function belongs(q, e) {
+      if (q.scene) return (q.scene.storyId || q.scene.id) === e.id;
+      return e.versions.some(
+        (v) =>
+          (q.ch === v.chapter && (q.fact != null ? v.facts.includes(q.fact) : v.paragraphs.includes(q.p))) ||
+          (!q.ch &&
+            q.ids.length === 1 &&
+            (v.roles[q.ids[0]] || v.objects.includes(q.ids[0]) || v.places.includes(q.ids[0]))),
       );
-      if (next)
-        box.append(
-          note('До уровня «' + next[1] + '» осталось выучить ' + (next[0] - stats.learned) + ' заданий.'),
-        );
-      box.append(
-        note('Задание считается выученным с третьей ступени повторений. Оценки карточек тоже идут в зачёт.'),
-      );
-      box.append(heading('Последние 28 дней · серия ' + stats.streak));
-      const calendar = tag('div', '', 'tr-calendar');
-      for (let d = today() - 27; d <= today(); d++) {
-        const date = new Date(d * 86400000);
-        const el = tag('span', String(date.getUTCDate()), s.days[d] ? 'tr-day' : '');
-        el.title = date.toLocaleDateString('ru-RU', { timeZone: 'UTC' }) + ' · Ответов ' + (s.days[d] || 0);
-        el.setAttribute('aria-label', el.title);
-        calendar.append(el);
+    }
+    function topicName(e) {
+      if (!S.safe || !people.some((x) => x.id !== e.id && nameOf(x) === nameOf(e))) return nameOf(e);
+      return nameOf(e) + ' · ' + entryRole(e);
+    }
+    function topic(key) {
+      if (!key) return { title: 'Все темы', pool: questions };
+      if (key === 'mistakes') return { title: 'Разбор ошибок', pool: missed };
+      if (key === 'pairs') return { title: 'Похожие имена и образы', pool: questions.filter((q) => q.pair) };
+      if (/^route-\d+$/.test(key)) {
+        const route = routes[Number(key.slice(6))];
+        if (!route) return;
+        const [title, intro, ids, chs] = route;
+        const selected = chs.split(' ').map(chapter).filter(Boolean);
+        if (!selected.length) return;
+        const cast = ids.split(' ');
+        return {
+          intro: S.safe || S.scope !== 'all' ? '' : intro,
+          title: S.safe ? selected.map((c) => c.title).join(' · ') : title,
+          pool: questions.filter(
+            (q) =>
+              selected.some((c) => q.ch === c.id || q.scene?.versions.some((v) => v.chapter === c.id)) ||
+              (!q.ch && cast.includes(q.ids[0])),
+          ),
+        };
       }
-      box.append(calendar, heading('Достижения'));
-      const awards = [
-        ['Первые шаги', 'Ответить на 10 заданий', total >= 10],
-        [
-          'Три ночи',
-          'Заниматься три дня подряд',
-          Object.keys(s.days).some((d) => s.days[d - 1] && s.days[d - 2]),
-        ],
-        ['Следопыт', 'Завершить раунд в маршруте', Object.keys(s.routes).length],
-        ['Мастер испытаний', 'Попробовать восемь форматов', Object.keys(formats).every((k) => s.modes[k])],
-        ['Память ворона', 'Выучить 25 заданий', stats.learned >= 25 || s.record >= 25],
-      ];
+      const c = chapter(key);
+      if (c)
+        return {
+          title: c.title,
+          pool: questions.filter((q) => q.ch === key || q.scene?.versions.some((v) => v.chapter === key)),
+        };
+      const story = stories.find((e) => 'event-' + e.id === key);
+      if (story) return { title: story.title, pool: questions.filter((q) => belongs(q, story)) };
+      const person = byId[key];
+      if (person && Object.hasOwn(byId, key))
+        return { title: topicName(person), pool: questions.filter((q) => q.ids.includes(key)) };
+    }
+    function topics() {
+      page('Выбрать тему');
+      const search = tag('input', '', 'tr-search');
+      search.type = 'search';
+      search.placeholder = 'Имя героя';
+      search.setAttribute('aria-label', 'Найти героя');
+      const results = tag('div', '', 'tr-list');
+      const normalize = (t) => t.toLowerCase().replaceAll('ё', 'е').trim();
+      const entry = (title, key) => linkTo(title, '#study/' + key, 'tr-entry');
+      function find() {
+        const term = normalize(search.value);
+        if (!term) return results.replaceChildren();
+        const matches = people.filter(
+          (e) =>
+            [nameOf(e), e.name, e.s, ...(e.alt || [])].some((t) => t && normalize(t).includes(term)) &&
+            questions.some((q) => q.ids.includes(e.id)),
+        );
+        results.replaceChildren(...matches.map((e) => entry(topicName(e), e.id)));
+        if (!matches.length) results.append(note('Нет доступных заданий по этому имени.'));
+      }
+      search.oninput = () => {
+        atlasNav.patch({ studyQuery: search.value, studyFilter: treeFilter() });
+        find();
+      };
+      if (history.state?.studyFilter === treeFilter() && history.state.studyQuery) {
+        search.value = history.state.studyQuery;
+        find();
+      }
+      box.append(search, results);
+      const list = (title, items) => {
+        if (!items.length) return;
+        const grid = tag('div', '', 'tr-grid');
+        grid.append(...items);
+        box.append(details(title, grid));
+      };
+      list(
+        'Истории',
+        stories
+          .filter((e) => questions.some((q) => belongs(q, e)))
+          .map((e) => entry(e.title, 'event-' + e.id)),
+      );
+      list(
+        'Главы',
+        chapters.filter((c) => c.facts.length).map((c) => entry(source(c) + ' · ' + c.title, c.id)),
+      );
+      if (topic('pairs').pool.length) box.append(entry('Похожие имена и образы', 'pairs'));
+      box.append(tag('h3', 'Тематические подборки'));
+      const grid = tag('div', '', 'tr-grid');
+      routes.forEach((route, i) => {
+        const key = 'route-' + i,
+          t = topic(key);
+        if (t?.pool.length) grid.append(entry(t.title, key));
+      });
+      box.append(grid);
+      if (!grid.children.length && !questions.length) box.append(linkTo('Мои книги', '#books', 'btn'));
+    }
+    function label(q) {
+      return (
+        q.scene?.title ||
+        chapter(q.ch)?.title ||
+        q.ids.map((id) => nameOf(byId[id])).join(' · ') ||
+        formats[q.mode]
+      );
+    }
+    function progress() {
+      page('Прогресс');
+      const tried = questions.filter((q) => practice(q)?.tries);
+      const sum = (key) => tried.reduce((total, q) => total + practice(q)[key], 0);
       box.append(
-        grid(
-          ...awards.map(([title, text, ok]) => {
-            const item = tag('div', tag('strong', (ok ? '✓ ' : '○ ') + title), 'panel');
-            item.append(note(text));
-            return item;
-          }),
+        tag(
+          'p',
+          'Освоено · ' + tried.filter((q) => practice(q).stage >= 3).length + ' из ' + questions.length,
+        ),
+        note(
+          'Точность · ' +
+            (tried.length ? Math.round((100 * sum('hits')) / sum('tries')) + '%' : 'пока нет ответов'),
         ),
       );
-      box.append(heading('Слабые места'));
-      const weak = Object.entries(formats)
-        .map(([k, label]) => {
-          const pool = questions.filter((q) => q.mode === k && practice(q));
-          const tries = pool.reduce((a, q) => a + practice(q).tries, 0);
-          return { label, pool, tries, bad: tries - pool.reduce((a, q) => a + practice(q).hits, 0) };
-        })
-        .filter((x) => x.bad)
-        .sort((a, b) => b.bad / b.tries - a.bad / a.tries);
-      if (!weak.length) box.append(note('Здесь появятся форматы, в которых вы ошибались.'));
-      for (const w of weak.slice(0, 3))
+      const weak = new Map();
+      for (const q of missed) weak.set(label(q), (weak.get(label(q)) || 0) + 1);
+      const sorted = (rows) => [...rows].sort((a, b) => b[1] - a[1]).slice(0, 6);
+      if (weak.size)
+        box.append(tag('h3', 'Слабые темы'), ...sorted(weak).map(([title, n]) => note(title + ' · ' + n)));
+      const confusion = Object.entries(s.confusion).filter(
+        ([key]) => key.split('|').length === 2 && key.split('|').every((x) => Object.hasOwn(byId, x)),
+      );
+      if (confusion.length)
         box.append(
-          choice(w.label, 'Ошибок · ' + w.bad + ' из ' + w.tries + '   /   Повторить', () =>
-            run(w.label, adaptive(w.pool), { back: report }),
-          ),
-        );
-      box.append(heading('Кого вы путаете'));
-      const errors = Object.entries(S.safe === 2 ? {} : s.confusion)
-        .sort((a, b) => b[1] - a[1])
-        .filter(([k]) => k.split('|').every((x) => byId[x]))
-        .slice(0, 6);
-      if (!errors.length)
-        box.append(note('Здесь появятся пары, если вы выберете другое имя вместо верного.'));
-      for (const [k, n] of errors) {
-        const ids = k.split('|');
-        const title = ids.map((x) => nameOf(byId[x])).join(' и ');
-        box.append(
-          choice(title, 'Ошибок · ' + n + '   /   Сравнить', () =>
-            run(
-              title,
-              ids.map((x) => ({
-                key: 'h.' + x,
-                ids,
-                mode: 'back',
-                question: 'Кто это · ' + byId[x].role + '?',
-                answer: nameOf(byId[x]),
-                options: ids.map((y) => nameOf(byId[y])),
-                why: ids.map((y) => nameOf(byId[y]) + ' — ' + byId[y].role).join('\n'),
-              })),
-              { back: report },
+          tag('h3', 'Путаемые имена'),
+          ...sorted(confusion).map(([key, n]) =>
+            note(
+              key
+                .split('|')
+                .map((x) => nameOf(byId[x]))
+                .join(' и ') +
+                ' · ' +
+                n,
             ),
           ),
         );
-      }
     }
-    function run(title, pool, options = {}) {
-      const { flash = false, limit = count, back = home, route, daily = false } = options;
-      const round = pool.slice(0, limit);
-      let index = 0;
-      const errors = [];
-      if (!round.length) {
-        page(title, back);
-        if (title === 'Повторение' || title === 'Мои ошибки')
-          box.append(
-            note(title === 'Повторение' ? 'На сегодня повторений больше нет.' : 'Все ошибки разобраны.'),
+    const filter = (pool, config) => pool.filter((q) => config.mode === 'auto' || q.mode === config.mode);
+    function start(key, config, pool) {
+      if (
+        r &&
+        !r.done &&
+        !confirm(
+          'Начать новый раунд? Уже поставленные оценки сохранятся, продолжить прежний раунд будет нельзя.',
+        )
+      )
+        return;
+      const keys = plan(pool, s.cards, config.marathon ? pool.length : config.size, randomOrder(seed()));
+      if (!keys.length) return;
+      s.round = { keys, seed: seed(), topic: key, config, index: 0, grades: [] };
+      save();
+      if (location.hash === '#study/round') render();
+      else atlasNav.visit('#study/round', { round: { seed: s.round.seed, index: 0 } });
+    }
+    function home(key = '') {
+      const t = topic(key);
+      page(t?.title && key ? t.title : 'Проверить себя');
+      if (!key) box.querySelector('h2').classList.add('tr-sr');
+      if (!t || !t.pool.length) return empty();
+      const resume = !key && r && !r.done;
+      const controls = details('Настройки раунда');
+      const action = tag('div', '', 'panel tr-head');
+      function paint() {
+        const pool = filter(t.pool, opts);
+        action.replaceChildren();
+        const n = Math.min(pool.length, opts.marathon ? Infinity : opts.size);
+        if (resume) {
+          action.append(
+            note(
+              (topic(r.topic)?.title || 'Раунд') + ' · отвечено ' + r.grades.length + ' из ' + r.keys.length,
+            ),
+            linkTo('Продолжить', '#study/round', 'btn primary'),
           );
-        else empty();
+        } else if (n) {
+          action.append(
+            note(
+              [
+                opts.flash ? 'Карточки' : 'Викторина',
+                opts.mode !== 'quiz' && formats[opts.mode],
+                opts.marathon && 'До первой ошибки',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            ),
+            button('Начать · ' + n, () => start(key, { ...opts }, pool), 'primary'),
+          );
+        } else action.append(note('Этот формат недоступен. Выберите другой в настройках.'));
+        controls.replaceChildren(tag('summary', 'Настройки раунда'));
+        function change(field, value) {
+          opts[field] = value;
+          s.settings = { ...opts };
+          save();
+          paint();
+          controls.querySelector('[data-setting="' + field + '"]')?.focus({ preventScroll: true });
+        }
+        const select = (field, title, values) => {
+          const el = tag('select');
+          for (const [value, text] of values) {
+            const option = tag('option', text);
+            option.value = value;
+            option.selected = value === opts[field];
+            el.append(option);
+          }
+          el.dataset.setting = field;
+          el.onchange = () => change(field, values[el.selectedIndex][0]);
+          const row = tag('label', title);
+          row.append(el);
+          controls.append(row);
+        };
+        select('flash', 'Способ', [
+          [false, 'Викторина'],
+          [true, 'Карточки с самооценкой'],
+        ]);
+        select('mode', 'Формат', [
+          ['auto', 'Чередовать автоматически'],
+          ...Object.entries(formats).filter(([k]) => k === opts.mode || t.pool.some((q) => q.mode === k)),
+        ]);
+        select('marathon', 'Раунд', [
+          [false, 'Обычный'],
+          [true, 'Марафон до первой ошибки'],
+        ]);
+        if (!opts.marathon)
+          select(
+            'size',
+            'Заданий',
+            [5, 10, 20].map((n) => [n, String(n)]),
+          );
+        if (resume && n) controls.append(button('Начать заново · ' + n, () => start(key, { ...opts }, pool)));
+      }
+      paint();
+      if (t.intro) box.append(note(t.intro));
+      box.append(action);
+      if (!key) {
+        box.append(linkTo('Выбрать тему', '#study/topics', 'tr-entry'));
+        if (missed.length)
+          box.append(linkTo('Разбор ошибок · ' + missed.length, '#study/mistakes', 'tr-entry'));
+        box.append(linkTo('Прогресс', '#study/stats', 'tr-entry'));
+      }
+      box.append(controls);
+      if (key === 'mistakes') review(missed);
+    }
+    function review(pool) {
+      for (const q of pool) box.append(details(label(q), tag('p', q.question), tag('p', q.why, 'tr-why')));
+    }
+
+    // Keep graded slots for the score, even if a source is now hidden.
+    // Replace only unavailable pending slots. Never grade during reconstruction.
+    function restore() {
+      const completed = r.grades.length;
+      const seen = new Set(r.keys);
+      const pending = r.keys.slice(completed).filter((k) => bank.has(k));
+      const missing = r.keys.length - completed - pending.length;
+      if (missing) {
+        const pool = filter(topic(r.topic)?.pool || [], settings(r.config)).filter((q) => !seen.has(q.key));
+        pending.push(...plan(pool, s.cards, missing, randomOrder(r.seed)));
+      }
+      const current = r.keys[r.index];
+      r.keys = r.keys.slice(0, completed).concat(pending);
+      if (r.index < completed && !bank.has(current)) r.index++;
+      if (current !== r.keys[r.index]) clearStep();
+      if (missing || current !== r.keys[r.index]) save();
+    }
+    function clearStep() {
+      delete r.hint;
+      delete r.shown;
+      delete r.text;
+    }
+    function finish() {
+      delete box.dataset.roundActive;
+      atlasNav.patch({ round: null });
+      if (!r.grades.length) {
+        delete s.round;
+        save();
+        page('Проверить себя');
+        return empty();
+      }
+      const config = settings(r.config);
+      r.done = true;
+      save();
+      page('Раунд завершён');
+      const mistakes = r.keys
+        .filter((k, i) => r.grades[i] === 0)
+        .map((k) => bank.get(k))
+        .filter(Boolean);
+      box.append(tag('h3', 'Верно · ' + r.grades.filter(Boolean).length + ' из ' + r.grades.length));
+      if (mistakes.length) {
+        box.append(note('Ошибки добавлены в повторение.'), tag('h3', 'Темы ошибок'));
+        review(mistakes);
+        box.append(
+          button('Повторить ошибки', () =>
+            start('mistakes', { ...config, marathon: false, size: 20 }, mistakes),
+          ),
+        );
+      }
+      const pool = filter(topic(r.topic)?.pool || [], config);
+      if (pool.length) box.append(button('Ещё один раунд', () => start(r.topic, config, pool), 'primary'));
+      box.append(linkTo('Завершить', '#study', 'btn'));
+    }
+    function round() {
+      restore();
+      if (r.done || r.index >= r.keys.length) return finish();
+      const q = bank.get(r.keys[r.index]);
+      const { flash, marathon } = settings(r.config);
+      const shuffle = randomOrder(r.seed ^ Math.imul(r.index, 0x9e3779b9));
+      const claim = q.mode === 'truth' ? shuffle([q.answer, q.falseAnswer])[0] : '';
+      const target = claim ? (claim === q.answer ? 'Правда' : 'Ложь') : q.answer;
+      box.dataset.roundActive = '';
+      atlasNav.patch({ round: { seed: r.seed, index: r.index, grade: r.grades[r.index] } });
+      const graded = r.grades.length > r.index;
+      const markers = q.marks && shuffle(q.marks);
+      const options = claim ? ['Правда', 'Ложь'] : shuffle(q.options || []);
+      page(
+        (marathon ? 'Марафон' : flash ? 'Карточки' : formats[q.mode]) +
+          ' · ' +
+          (r.index + 1) +
+          ' из ' +
+          r.keys.length,
+      );
+      const bar = tag('progress', '', 'tr-progress');
+      bar.max = r.keys.length;
+      bar.value = r.grades.length;
+      bar.setAttribute('aria-label', 'Завершено заданий');
+      const panel = tag('div', '', 'panel tr-question');
+      const answers = tag('div', '', 'tr-answers');
+      const detail = tag('div', '', 'tr-detail');
+      detail.setAttribute('aria-live', 'polite');
+      box.append(bar, panel);
+      if (q.ch && !q.scene) panel.append(note(source(chapter(q.ch))));
+      panel.append(tag('h3', r.text && q.alternative ? q.alternative : q.question));
+      if (claim) panel.append(tag('p', '«' + claim + '»'));
+      if (q.chain) {
+        const chain = tag('ol', '', 'tr-chain');
+        q.chain.forEach((name, i) => chain.append(tag('li', i === 1 && !graded && !r.shown ? '?' : name)));
+        panel.append(chain);
+      }
+      if (q.hints) {
+        panel.append(note(q.hints.slice(0, r.hint ? 3 : 2).join(' · ')));
+        if (!graded && !r.hint && !r.shown && q.hints.length > 2)
+          panel.append(
+            button('Ещё подсказка', () => {
+              r.hint = true;
+              save();
+              round();
+            }),
+          );
+      }
+      if (q.alternative && !r.text) {
+        const frame = tag('div', '', 'tr-art');
+        const tpl = document.createElement('template');
+        tpl.innerHTML = q.scene ? visuals.painting(q.scene) : art(byId[q.artId]);
+        const picture = tpl.content.querySelector('.painting,.print');
+        function fallback() {
+          if (!frame.isConnected || s.round !== r) return;
+          r.text = true;
+          save();
+          round();
+        }
+        panel.append(frame);
+        if (!picture) return fallback();
+        frame.append(picture);
+        picture.setAttribute('aria-hidden', 'true');
+        const url = getComputedStyle(picture).backgroundImage.match(/url\(["']?([^"')]+)/)?.[1];
+        if (!url) return fallback();
+        const probe = new Image();
+        probe.onerror = fallback;
+        probe.src = url;
+        markers?.forEach(({ id, point: [x, y] }, i) => {
+          const pin = button(String(i + 1), () => grade(id === q.target ? 2 : 0, [id, q.target]), 'tr-pin');
+          pin.style.left = x + '%';
+          pin.style.top = y + '%';
+          pin.classList.add(y < 20 ? 'tr-below' : 'tr-above');
+          if ((graded || r.shown) && id === q.target) pin.classList.add('tr-correct');
+          pin.disabled = flash || graded;
+          pin.setAttribute('aria-label', 'Метка ' + (i + 1));
+          frame.append(pin);
+        });
+        if (!graded && !r.shown) {
+          if (markers && !flash) {
+            const row = tag('div', '', 'tr-flex');
+            markers.forEach(({ id }, i) =>
+              row.append(button('Метка ' + (i + 1), () => grade(id === q.target ? 2 : 0, [id, q.target]))),
+            );
+            panel.append(row);
+          }
+          panel.append(button('Текстовое задание', fallback, 'tr-back'));
+        }
+      }
+      panel.append(answers, detail);
+      function explain() {
+        if (target)
+          detail.append(
+            tag(
+              'strong',
+              markers && !r.text
+                ? 'Метка ' + (markers.findIndex((m) => m.id === q.target) + 1) + ' · ' + target
+                : claim
+                  ? target + ' · ' + q.answer
+                  : target,
+            ),
+          );
+        detail.append(tag('p', q.why, 'tr-why'));
+      }
+      function grade(value, confused = []) {
+        if (!box.isConnected || s.round !== r || r.grades.length !== r.index || r.keys[r.index] !== q.key)
+          return;
+        gradeCard(
+          s,
+          q,
+          value,
+          !!r.hint,
+          confused.filter((x) => Object.hasOwn(byId, x)),
+        );
+        r.grades.push(value);
+        if (!value && marathon) r.keys.length = r.grades.length;
+        s.modes[flash ? 'flash' : q.mode] = true;
+        save();
+        round();
+      }
+      if (graded) {
+        const value = r.grades[r.index];
+        detail.append(
+          tag(
+            'strong',
+            flash ? ['Снова', 'Трудно', 'Хорошо', 'Легко'][value] : value ? 'Верно!' : 'Есть ошибка',
+            value ? 'tr-ok' : 'tr-no',
+          ),
+        );
+        explain();
+        const story =
+          stories.find((e) => belongs(q, e)) ||
+          stories.find((e) =>
+            e.versions.some((v) => v.chapter === q.ch && q.ids.some((id) => v.roles[id])),
+          ) ||
+          stories.find((e) => e.versions.some((v) => q.ids.length && q.ids.every((id) => v.roles[id])));
+        if (story) {
+          const scene = q.scene && (story.scenes.length > 1 || q.scene.id !== story.id) ? '/' + q.scene.id : '';
+          const related = linkTo(story.title, '#events/' + story.id + scene, 'tr-entry');
+          detail.dataset.storyCollection = '';
+          detail.append(related);
+        }
+        const sources =
+          q.proof ||
+          (q.ch ? [[q.ch, q.p]] : q.ids.flatMap((id) => refsById[id].slice(0, 1).map((a) => [a.id, a.p])));
+        const days = practice(q)?.due - today();
+        const more = details('Источники и повторение');
+        if (Number.isFinite(days))
+          more.append(note('Повторение · ' + (days <= 0 ? 'сегодня' : 'через ' + days + ' дн.')));
+        for (const [cid, p] of sources) {
+          const c = chapter(cid);
+          if (c)
+            more.append(
+              linkTo(source(c) + ' · ' + c.title + ' · § ' + p, '#books/' + cid + '/' + p, 'tr-entry'),
+            );
+        }
+        const next = button(
+          r.index + 1 === r.keys.length ? 'Итоги' : 'Далее',
+          () => {
+            if (!next.isConnected) return;
+            r.index++;
+            clearStep();
+            save();
+            round();
+          },
+          'primary',
+        );
+        detail.append(more, next);
+        next.focus({ preventScroll: true });
         return;
       }
-      function finish() {
-        if (route !== undefined) {
-          s.routes[route] = today();
-          save();
-        }
-        page('Раунд завершён', back);
-        box.append(heading(title + ' · Верно ' + (round.length - errors.length) + ' из ' + round.length));
-        if (errors.length) {
-          box.append(
-            note('Задания с ошибками уже добавлены в повторение.'),
-            button(
-              'Повторить ошибки · ' + errors.length,
-              () => run('Работа над ошибками', errors, { flash, back, limit: errors.length }),
-              'primary',
-            ),
-          );
-        } else box.append(note('Все ответы верны!'));
-        box.append(group(button('Мой прогресс', report), button('К тренировкам', home)));
-      }
-      function step() {
-        if (index === round.length) return finish();
-        const q = round[index];
-        page(title, back);
-        const bar = tag('progress', '', 'tr-progress');
-        bar.max = round.length;
-        bar.value = index;
-        bar.setAttribute('aria-label', 'Завершено заданий');
-        const status = note(
-          index + 1 + ' / ' + round.length + ' · ' + (flash ? 'Карточка' : formats[q.mode]),
-        );
-        const panel = tag('div', '', 'panel tr-question');
-        if (q.ch) panel.append(note(chapter(q.ch).book === 'g' ? 'Гейман' : 'Светланов'));
-        const answers = tag('div', '', 'tr-answers');
-        const detail = tag('div', '', 'tr-detail');
-        detail.setAttribute('aria-live', 'polite');
-        box.append(status, bar, panel);
-        const claim = q.mode === 'truth' ? (Math.random() < 0.5 ? q.answer : q.falseAnswer) : '';
-        const prompt = flash && q.mode === 'hint' ? nameOf(byId[q.ids[0]]) : q.question;
-        panel.append(heading(prompt));
-        if (claim) panel.append(tag('p', '«' + claim + '»'));
-        panel.append(answers, detail);
-        let answered = false,
-          usedHint = false;
-        function stage(grade) {
-          const prev = practice(q)?.stage || 0;
-          return grade === 0
-            ? 0
-            : usedHint || practice(q)?.due > today()
-              ? Math.max(1, prev)
-              : grade === 1
-                ? Math.max(1, prev - 1)
-                : Math.min(7, prev + (grade === 3 ? 2 : 1));
-        }
-        const interval = (grade) => [0, 1, 3, 7, 14, 30, 60, 120][stage(grade)];
-        const schedule = (grade) =>
-          grade === 0 ? 'Сегодня' : interval(grade) === 1 ? 'Завтра' : 'Через ' + interval(grade) + ' дн.';
-        function explanation() {
-          const correct = claim ? (claim === q.answer ? 'Правда' : 'Ложь') + ' · ' + q.answer : q.answer;
-          if (correct) detail.append(tag('strong', correct));
-          detail.append(tag('p', q.why, 'tr-why'));
-          if (q.proof) {
-            for (const [c, p] of q.proof)
-              detail.append(
-                button(
-                  (c[0] === 'g' ? 'Гейман' : 'Светланов') + ' · ' + chapter(c).title + ' · § ' + p,
-                  () => go('books', c, p),
-                  'tr-back',
-                ),
-              );
-          } else if (q.ch)
-            detail.append(
-              button(chapter(q.ch).title + ' · § ' + q.p, () => go('books', q.ch, q.p), 'tr-back'),
-            );
-          detail.append(chips(q.ids));
-        }
-        function gradeAnswer(grade, confused = []) {
-          if (answered) return;
-          answered = true;
-          const ok = grade > 0,
-            days = interval(grade),
-            level = stage(grade);
-          const rec = (s.cards[q.key] ||= { tries: 0, hits: 0 });
-          (rec.history ||= []).push([today(), grade, usedHint]);
-          rec.tries++;
-          rec.stage = level;
-          rec.due = today() + days;
-          rec.miss = !ok;
-          if (ok) rec.hits++;
-          else {
-            errors.push(q);
-            if (options.marathon) round.length = index + 1;
-          }
-          if (confused.length === 2 && confused.every((x) => byId[x]) && confused[0] !== confused[1]) {
-            const key = confused.sort().join('|');
-            s.confusion[key] = (s.confusion[key] || 0) + 1;
-          }
-          if (daily) s.daily.keys.push(q.key);
-          s.days[today()] = (s.days[today()] || 0) + 1;
-          s.modes[flash ? 'flash' : q.mode] = true;
-          s.record = Math.max(s.record || 0, window.studyStats().learned);
-          save();
-          bar.value = index + 1;
-          answers.replaceChildren();
-          detail.replaceChildren(
-            tag('strong', flash ? 'Оценка сохранена' : ok ? 'Верно!' : 'Есть ошибка', ok ? 'tr-ok' : 'tr-no'),
-          );
-          detail.append(note('Повторение · ' + (days ? 'через ' + days + ' дн.' : 'сегодня')));
-          explanation();
-          const next = button(
-            index + 1 === round.length ? 'Итоги' : 'Далее',
-            () => {
-              index++;
-              step();
-            },
-            'primary',
-          );
-          detail.append(next);
-          next.focus({ preventScroll: true });
-        }
-        if (flash) {
+      if (flash) {
+        if (q.group) answers.append(note(q.group.map(nameOf).join(' · ')));
+        if (q.events) for (const f of shuffle(q.events)) answers.append(note(f.text));
+        if (r.shown) {
+          explain();
+          const ratings = tag('div', '', 'tr-grid');
+          ['Снова', 'Трудно', 'Хорошо', 'Легко'].forEach((t, i) => ratings.append(button(t, () => grade(i))));
+          detail.append(tag('h3', 'Как вспомнили?'), ratings);
+        } else
           answers.append(
             button(
               'Показать ответ',
               () => {
-                answers.replaceChildren();
-                explanation();
-                const ratings = grid();
-                ['Снова', 'Трудно', 'Хорошо', 'Легко'].forEach((label, i) =>
-                  ratings.append(choice(label, schedule(i), () => gradeAnswer(i))),
-                );
-                detail.append(heading('Как вспомнили?'), ratings);
+                r.shown = true;
+                save();
+                round();
               },
               'primary',
             ),
           );
-        } else if (q.mode === 'order') {
-          const positions = [];
-          const ordered = shuffle(q.events);
-          if (ordered.every((x, i) => x === q.events[i])) ordered.reverse();
-          function paint() {
-            answers.replaceChildren(note('Выбирайте по порядку, начиная с первого события.'));
-            for (const f of [...positions, ...ordered.filter((x) => !positions.includes(x))]) {
-              const chosen = positions.includes(f);
-              answers.append(
-                button(
-                  (chosen ? positions.indexOf(f) + 1 + '. ' : '') + f.text,
-                  () => {
-                    if (chosen) positions.splice(positions.indexOf(f), 1);
-                    else positions.push(f);
-                    paint();
-                  },
-                  chosen ? 'active' : '',
-                ),
-              );
-            }
-            if (positions.length === q.events.length)
-              answers.append(
-                button(
-                  'Проверить',
-                  () => gradeAnswer(positions.every((x, i) => x === q.events[i]) ? 2 : 0),
-                  'primary',
-                ),
-              );
-          }
-          paint();
-        } else if (q.mode === 'match') {
-          const left = shuffle(q.group),
-            right = shuffle(q.group);
-          let selected,
-            completed = [];
-          function paint() {
-            const a = tag('div', '', 'tr-answers'),
-              b = tag('div', '', 'tr-answers');
-            answers.replaceChildren(grid(a, b));
-            for (const x of left.filter((e) => !completed.includes(e)))
-              a.append(
-                button(
-                  nameOf(x),
-                  () => {
-                    selected = x;
-                    paint();
-                  },
-                  x === selected ? 'active' : '',
-                ),
-              );
-            for (const y of right.filter((e) => !completed.includes(e))) {
-              const pick = button(y.role, () => {
-                if (selected !== y) return gradeAnswer(0, [selected.id, y.id]);
-                completed.push(y);
-                selected = null;
-                if (completed.length === left.length) gradeAnswer(2);
-                else paint();
-              });
-              pick.disabled = !selected;
-              b.append(pick);
-            }
-          }
-          paint();
-        } else {
-          if (q.hints) {
-            let n = Math.min(2, q.hints.length);
-            const clues = tag('ol', '');
-            for (const clue of q.hints.slice(0, n)) clues.append(tag('li', clue));
-            const more = button('Ещё подсказка', () => {
-              usedHint = true;
-              clues.append(tag('li', q.hints[n++]));
-              if (n === q.hints.length) more.remove();
-            });
-            answers.append(clues);
-            if (n < q.hints.length) answers.append(more);
-          }
-          const target = claim ? (claim === q.answer ? 'Правда' : 'Ложь') : q.answer;
-          const lookup = (t) => names[t.toLowerCase()] || people.find((e) => e.role === t)?.id;
-          for (const value of claim ? ['Правда', 'Ложь'] : shuffle(q.options)) {
-            answers.append(
-              button(value, () => gradeAnswer(value === target ? 2 : 0, [lookup(target), lookup(value)])),
+        return;
+      }
+      if (q.mode === 'order') {
+        const positions = [];
+        const order = shuffle(q.events);
+        if (order.every((x, i) => x === q.events[i])) order.reverse();
+        const list = tag('div', '', 'tr-answers');
+        answers.append(note('Выберите события по порядку. Повторное нажатие отменяет выбор.'), list);
+        function paint() {
+          list.replaceChildren();
+          for (const f of order) {
+            const i = positions.indexOf(f);
+            const el = button(
+              (i < 0 ? '' : i + 1 + '. ') + f.text,
+              () => {
+                if (i < 0) positions.push(f);
+                else positions.splice(i, 1);
+                paint();
+                list.children[order.indexOf(f)].focus();
+              },
+              i < 0 ? '' : 'active',
             );
+            list.append(el);
+          }
+          if (positions.length === order.length)
+            list.append(
+              button(
+                'Проверить',
+                () => grade(positions.every((x, i) => x === q.events[i]) ? 2 : 0),
+                'primary',
+              ),
+            );
+        }
+        paint();
+      } else if (q.mode === 'match') {
+        const left = shuffle(q.group),
+          right = shuffle(q.group),
+          completed = [];
+        const list = tag('div', '', 'tr-grid');
+        answers.append(list);
+        function paint(selected) {
+          const a = tag('div', '', 'tr-answers'),
+            b = tag('div', '', 'tr-answers');
+          list.replaceChildren(a, b);
+          for (const x of left.filter((e) => !completed.includes(e)))
+            a.append(
+              button(
+                nameOf(x),
+                () => {
+                  paint(x);
+                  list.lastElementChild.querySelector('button').focus();
+                },
+                x === selected ? 'active' : '',
+              ),
+            );
+          for (const y of right.filter((e) => !completed.includes(e))) {
+            const pick = button(y.role, () => {
+              if (selected !== y) return grade(0, [selected.id, y.id]);
+              completed.push(y);
+              if (completed.length === left.length) grade(2);
+              else {
+                paint();
+                list.querySelector('button').focus();
+              }
+            });
+            pick.disabled = !selected;
+            b.append(pick);
           }
         }
-        if (!flash) answers.append(button('Не помню', () => gradeAnswer(0), 'tr-back'));
+        paint();
+      } else if (!markers || r.text) {
+        const lookup = (t) => names[t.toLowerCase()] || people.find((e) => e.role === t)?.id;
+        for (const value of options)
+          answers.append(
+            button(value, () => grade(value === target ? 2 : 0, [lookup(target), lookup(value)])),
+          );
       }
-      step();
+      answers.append(button('Не помню', () => grade(0), 'tr-back'));
     }
-    if (id === 'daily') daily();
-    else if (id === 'pairs') pairRound();
-    else if (id === 'stats') report();
-    else if (id === 'routes') journeys();
-    else if (id === 'mistakes') run('Мои ошибки', shuffle(missed));
-    else if (id === 'review') run('Повторение', questions.filter(due));
-    else if (id) topic(id);
-    else home();
+    if (id === 'round' && r) round();
+    else if (id === 'stats') progress();
+    else if (['routes', 'topics'].includes(id)) topics();
+    else if (['round', 'daily', 'review'].includes(id)) home();
+    else home(id);
   };
 })();

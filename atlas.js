@@ -60,7 +60,7 @@ const companions = [
   ['thor','tanngrisnir tanngnjostr','g19',4], ['freyr','gullinbursti','g29',7],
   ['sigurd','grani','s34',27], ['freyr','skirnir','g29',10],
 ];
-const categories = { events:'События', portraits:'Портреты', creatures:'Существа', items:'Артефакты', worlds:'Миры' };
+const categories = { events:'События', portraits:'Портреты', creatures:'Существа', items:'Предметы', worlds:'Миры' };
 function plateFile(id, full = false) {
   return 'assets/' + (full ? 'original' : 'plate') + '-v1-' + id + '.webp';
 }
@@ -71,7 +71,7 @@ function plateAllowed(e) {
   return eligible(e) && (!S.safe || refs(e).some(r => visible(chap[r.id])));
 }
 function atlasItems(kind) {
-  if (kind === 'events') return availableEvents();
+  if (kind === 'events') return availableEvents().filter(e => e.image);
   return entities().filter(e => imageKnown(e) && (
     kind === 'worlds' ? !!worldPoints[e.id] :
     kind === 'items' ? e.kind === 'Предметы' :
@@ -89,22 +89,57 @@ function plateButton(e, kind) {
 function atlasGallery(kind) {
   if (!Object.hasOwn(categories, kind)) kind = 'events';
   const tabs = Object.entries(categories).map(([k,label]) =>
-    '<a class="chip ' + (k === kind ? 'active' : '') + '" href="#gallery/' + k + '">' + label + '</a>').join('');
+    `<a class="chip${k === kind ? ' active' : ''}" ${k === kind ? 'aria-current="page"' : ''} href="#gallery/${k}">${label}</a>`
+  ).join('');
   const cards = atlasItems(kind).map(e => {
     const scene = kind === 'events';
-    return '<figure>' + (scene ? visuals.scene(chap[e.versions[0].chapter],false) : plateButton(e,kind)) +
+    return '<figure>' + (scene ? visuals.picture(e,false) : plateButton(e,kind)) +
       '<figcaption>' + (scene ? eventAnchor(e) : link(e.id)) +
       (scene ? star('sceneStars',e.starId) : star('stars',e.id)) + '</figcaption></figure>';
   }).join('');
-  root.innerHTML = '<h1>Галерея</h1><div class="chips">' + tabs + '</div>' +
-    (cards ? '<div class="atlasGrid">' + cards + '</div>' : empty('Нет доступных изображений по выбранным главам.'));
+  root.innerHTML = '<h1>Галерея</h1>' + atlasScope() + '<div class="chips">' + tabs + '</div>' +
+    (cards ? '<div class="atlasGrid">' + cards + '</div>' : empty('В этой подборке нет доступных изображений.') + '<a href="#books">Выбрать главы</a>');
+  bindAtlasScope();
 }
+function renderWorldMap(host, id) {
+  const worlds = Object.keys(worldPoints).filter(i => eligible(db[i]) && plateAllowed(db[i]));
+  host.innerHTML = worldPlate(worlds, id);
+  if (!worlds.length || id && !worlds.includes(id)) {
+    host.insertAdjacentHTML('afterbegin', '<p class="muted">Карта ограничена выбранными книгами и прочитанными главами. ' +
+      '<a href="#settings">Настройки</a></p>');
+    return;
+  }
+  if (!id) return;
+  recordVisit('tree/worlds/' + id);
+  const e = db[id];
+  const stories = availableStories().filter(event => event.versions.some(v =>
+    v.places.some(place => place === id || db[place]?.world === id && eligible(db[place]))));
+  const chapters = visibleRefs(e).map(({ id }) =>
+    '<a class="chip" href="#books/' + id + '">' + esc(source(chap[id]) + ' · ' + chap[id].title) + '</a>');
+  host.insertAdjacentHTML('beforeend', '<section id="worldInfo" class="panel" tabindex="-1">' +
+    heading(esc(nameOf(e)), 'person/' + id, 'Карточка') +
+    (S.safe ? '' : '<p>' + articleText(descriptionOf(e), { self: id }) + '</p>') +
+    (stories.length ? '<h3>Истории</h3>' + stories.map(event =>
+      '<p><a href="#events/' + event.id + '">' + esc(event.title) + '</a></p>').join('') : '') +
+    atlasResidents(e) + worldGroups(id, relations(id, true)) +
+    (chapters.length ? '<details class="worldGroup"><summary>В книгах</summary><div class="chips">' +
+      chapters.join('') + '</div></details>' : '') + '</section>');
+  if (history.state?.scroll == null) {
+    const panel = host.querySelector('#worldInfo');
+    requestAnimationFrame(() => {
+      if (!panel.isConnected) return;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start' });
+    });
+  }
+}
+
 function worldPlate(worlds, current) {
   if (!worlds.length) return empty('Нет доступных миров.');
   const anchors = points => worlds.map(id => {
     const [x,y] = worldPoints[id];
     return '<a href="#tree/worlds/' + id + '" class="' + (current === id ? 'current ' : '') +
-      (points ? 'worldPoint' : 'chip') + '" aria-label="' + esc(nameOf(db[id])) +
+      (points ? 'worldPoint' : 'chip') + '" ' + (current === id ? 'aria-current="location" ' : '') + 'aria-label="' + esc(nameOf(db[id])) +
       '" style="left:' + x + '%;top:' + y + '%">' + (points ? '' : esc(nameOf(db[id]))) + '</a>';
   }).join('');
   const mask = worlds.length === 9 ? '' : worlds.map(id => {
@@ -112,7 +147,7 @@ function worldPlate(worlds, current) {
     return 'radial-gradient(ellipse 16% 12% at ' + x + '% ' + y + '%,black 65%,transparent)';
   }).join(',');
   return '<p class="muted">Расположение миров на Иггдрасиле условно.</p>' +
-    '<div class="worldMap"><div class="worldPaint" style="mask-image:' + mask + '"></div>' + anchors(true) + '</div><div class="chips worldList">' + anchors(false) + '</div>';
+    '<div class="worldMap"><div class="worldPaint" style="mask-image:' + mask + '"></div>' + anchors(true) + '</div><div class="chips worldList" role="group" aria-label="Список миров">' + anchors(false) + '</div>';
 }
 
 // Sources for details visible in the paintings, independent of the first name mention.
@@ -162,50 +197,132 @@ function atlasResidents(e) {
     ? '<details class="atlasSection"><summary>' + label + ' · ' + grouped.size + '</summary>' + body + '</details>'
     : '<section class="atlasSection"><h3>' + label + '</h3>' + body + '</section>';
 }
-function atlasCard(e) {
-  const id = e.id;
-  const section = (label,html) => html ? '<section class="atlasSection"><h3>' + label + '</h3>' + html + '</section>' : '';
-  let html = '';
-  if (hasPlate(e) && imageKnown(e)) {
-    const kind = worldPoints[id] ? 'worlds' : peoples[id] ? 'portraits' : plateNotes[id] ? 'items' : 'creatures';
-    html += '<div class="plateDetail">' + plateButton(e,kind) + '</div>';
+const atlasSections = {
+  characters: { title: 'Персонажи', kinds: ['Боги', 'Великаны', 'Герои'], cover: 'odin', icon: 'people' },
+  worlds: { title: 'Миры', kinds: ['Места'], cover: 'asgard', icon: 'compass' },
+  creatures: { title: 'Существа', kinds: ['Существа'], cover: 'sleipnir', icon: 'facts' },
+  items: { title: 'Предметы', kinds: ['Предметы'], cover: 'mjolnir', icon: 'diamond' },
+  peoples: { title: 'Народы', kinds: ['Народы'], cover: 'aesir', icon: 'tree' },
+};
+
+function atlasTiles() {
+  const tiles = Object.entries(atlasSections).map(([id, section]) => {
+    const e = db[section.cover];
+    const cover = imageKnown(e) ? plateThumb(e) : icon(section.icon);
+    return `<a href="#people/${id}">${cover}<b>${section.title}</b></a>`;
+  });
+  tiles.push('<a href="#gallery">' + icon('expand') + '<b>Галерея</b></a>');
+  return '<nav class="atlasTiles" aria-label="Разделы атласа">' + tiles.join('') + '</nav>';
+}
+
+function atlasScope() {
+  if (S.scope === 'all') return '';
+  const label = S.scope === 's' ? 'Светланов' : 'Гейман';
+  return `<button class="chip" data-reset-source aria-label="Источник — ${label}. Показать обе книги">${label} ×</button>`;
+}
+
+function bindAtlasScope() {
+  const reset = root.querySelector('[data-reset-source]');
+  if (reset) reset.onclick = () => {
+    setScope('all');
+    render();
+  };
+}
+
+function home() {
+  const recent = S.recent.map(id => db[id]).filter(e => e && eligible(e)).slice(0, 6);
+  const intro = [...new Set([...portraits.map(id => db[id]), ...entities()])]
+    .filter(e => e && atlasSections.characters.kinds.includes(e.kind) && eligible(e)).slice(0, 6);
+  const people = recent.length ? recent : intro;
+  const neutral = S.chooseReadingMode && !S.safe;
+  const welcome = `<div class="atlasWelcome">
+    <strong>Читаете книгу?</strong>
+    <span>Скройте события из непрочитанных глав.</span>
+    <div class="chips"><button id="startReading" class="chip">${icon('shield')}Включить защиту</button>
+    <button id="openAtlas" class="chip">Показать всё</button></div></div>`;
+  root.innerHTML = '<div class="searchRow"><button class="find row" id="query" data-global-search aria-haspopup="dialog">' +
+    icon('search') + 'Поиск по атласу</button>' + atlasScope() + '</div>' +
+    '<div id="landing">' + (neutral ? welcome : visuals.feature()) +
+    (people.length ? heading(recent.length ? 'Недавние' : 'Знакомство с героями') +
+      '<div class="portraits">' + people.map(e =>
+        `<a href="#person/${e.id}">${art(e)}<b>${esc(nameOf(e))}</b></a>`
+      ).join('') + '</div>' :
+      '<a class="panel row" href="#books">Выбрать прочитанные главы' + icon('right') + '</a>') +
+    atlasTiles() + '</div>';
+  if (neutral) {
+    $('#startReading').onclick = () => {
+      setProtection(2);
+      go('books');
+    };
+    $('#openAtlas').onclick = () => {
+      setProtection(0);
+      render();
+    };
   }
-  if (worldPoints[id] || peoples[id]) {
-    html += atlasResidents(e);
-    html += section('Представители',(peoples[id] || []).filter(([c]) => visible(chap[c])).map(([c,p,ids]) => {
-      const links = ids.split(' ').map(i => link(i)).join('');
-      return links ? '<p>' + links + ' ' + citation([c,p]) + '</p>' : '';
-    }).join(''));
+  bindAtlasScope();
+  $('#query').onclick = () => openSearch($('#query'));
+}
+
+function directory(id) {
+  const section = Object.hasOwn(atlasSections, id) ? atlasSections[id] : null;
+  // Old fact collections lead to the relevant catalog entries. The actual
+  // comparison or memory aid now lives in each article.
+  const subset = id === 'pairs' && !S.safe ? new Set(PAIRS.filter(([a,b]) =>
+    pairInScope(a,b) && eligible(db[a]) && eligible(db[b])).flatMap(([a,b]) => [a,b])) :
+    id === 'hints' && !S.safe && S.scope === 'all' ? new Set(Object.keys(mnemonics)) : null;
+  const kinds = section?.kinds || [...new Set(DATA.filter(e => !subset || subset.has(e.id)).map(e => e.kind))];
+  const filters = kinds.length > 1 ? '<div class="chips">' + ['', ...kinds].map(k =>
+    `<button class="chip" data-kind="${k}">${k || 'Все'}</button>`).join('') + '</div>' : '';
+  root.innerHTML = `<h1>${section?.title || 'Каталог'}</h1>` +
+    (subset ? '<p class="muted">' + (id === 'pairs' ? 'Сравнения «Не перепутай» находятся в карточках.' :
+      'Подсказки для запоминания находятся в подробностях карточек.') + ' <a href="#people">Весь каталог →</a></p>' : '') +
+    (id === 'worlds' ? '<a class="panel row" href="#tree/worlds">' + icon('compass') + 'Карта Иггдрасиля' + icon('right') + '</a>' : '') +
+    searchBox() + filters +
+    '<div class="row spread"><span class="muted" role="status" id="catalogCount"></span><button class="chip" data-view></button></div>' +
+    '<section id="results"></section>';
+  const input = $('#query');
+  const results = $('#results');
+  const toggle = root.querySelector('[data-view]');
+  input.value = history.state?.query || '';
+  function layout() {
+    const compact = S.layout === 'list';
+    results.dataset.layout = compact ? 'list' : 'gallery';
+    toggle.dataset.view = compact ? 'gallery' : 'list';
+    toggle.textContent = compact ? 'Плитка' : 'Список';
+    toggle.setAttribute('aria-label', compact ? 'Показать плиткой' : 'Показать списком');
   }
-  if (e.kind === 'Предметы' && !plateNotes[id]) {
-    const sources = refs(e).filter(r => visible(chap[r.id]));
-    html += section('Источники',sources.map(r => '<p>' + citation([r.id,r.p]) + '</p>').join(''));
+  function update() {
+    const kind = kinds.includes(history.state?.kind) ? history.state.kind : '';
+    const records = ranked(input.value, kind).filter(([e]) =>
+      (!section || kinds.includes(e.kind)) && (!subset || subset.has(e.id)));
+    $('#catalogCount').textContent = 'Найдено · ' + records.length;
+    results.innerHTML = records.length
+      ? '<div class="entries">' + records.map(([e]) => line(e)).join('') + '</div>'
+      : empty('Совпадений нет. Попробуйте другое написание или измените фильтры.');
+    root.querySelectorAll('[data-kind]').forEach(button => {
+      const active = kind === button.dataset.kind;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active);
+    });
   }
-  const notes = (plateNotes[id] || []).filter(([c]) => visible(chap[c]));
-  html += section('История и свойства',notes.map(([c,p,text,ids]) =>
-    '<p>' + esc(text) + ' ' + citation([c,p]) + '</p><div class="chips">' +
-    ids.split(' ').map(i => link(i)).join('') + '</div>').join(''));
-  const related = new Map();
-  for (const [owner,ids,c,p] of companions) {
-    if (owner === id && visible(chap[c])) for (const i of ids.split(' ')) related.set(i,[c,p]);
-  }
-  for (const [item,rows] of Object.entries(plateNotes)) {
-    const row = rows.find(([c,p,text,ids]) => visible(chap[c]) && ids.split(' ').includes(id));
-    if (row) related.set(item,row);
-  }
-  html += section('Предметы и спутники',[...related].filter(([i]) => imageKnown(db[i])).map(([i,ref]) =>
-    '<div class="plateLink"><a href="#person/' + i + '">' + plateThumb(db[i]) + esc(nameOf(db[i])) +
-    '</a><small>' + citation(ref) + '</small></div>').join(''));
-  if (worldPoints[id] || e.kind === 'Предметы' || peoples[id] || e.kind === 'Существа') {
-    const events = availableEvents().filter(ev => ev.versions.some(v =>
-      v.objects.includes(id) || v.places.includes(id) || v.roles[id] ||
-      ((worldPoints[id] || peoples[id] || e.kind === 'Предметы') &&
-        refs(e).some(r => r.id === v.chapter))));
-    const title = 'События в главах с упоминанием';
-    const links = events.map(ev => '<p>' + eventAnchor(ev) + '</p>').join('');
-    html += events.length > 4
-      ? '<details class="atlasSection"><summary>' + title + ' · ' + events.length + '</summary>' + links + '</details>'
-      : section(title,links);
-  }
-  return html;
+  toggle.onclick = () => {
+    S.layout = S.layout === 'list' ? 'gallery' : 'list';
+    layout();
+    save();
+  };
+  results.onclick = e => {
+    if (e.target.closest('.entry')) recentQueries(input.value);
+  };
+  input.oninput = () => {
+    atlasNav.patch({ query: input.value });
+    update();
+  };
+  root.querySelectorAll('[data-kind]').forEach(button => {
+    button.onclick = () => {
+      atlasNav.patch({ kind: button.dataset.kind });
+      update();
+    };
+  });
+  layout();
+  update();
 }

@@ -42,7 +42,7 @@ const valid = (book, [c, p]) => {
 };
 const { catalog, themes, links, separateScenes } = vm.runInContext(
   '({catalog:eventCatalog, themes:eventThemes, links:eventLinks, separateScenes})', context);
-assert.equal(catalog.length,19);
+assert(catalog.length >= 34);
 for (const key of ['id','image','starId'])
   assert.equal(new Set(catalog.map(e => e[key])).size,catalog.length);
 const chaptersByEvent = new Map();
@@ -50,16 +50,29 @@ for (const e of catalog) {
   assert(/^[a-z0-9_-]+$/.test(e.id) && e.title && themes[e.theme]);
   const file = /^sagas-[0-5]$/.test(e.image) ? 'sagas' : e.image === 'baldr' ? 'baldr' : separateScenes.has(e.image) ? 'plate-v1-' + e.image : 'scene-' + e.image;
   assert(fs.existsSync('assets/' + file + '.webp'));
-  assert.equal(e.starId,e.versions[0].chapter);
+  assert.equal(e.starId,catalog.indexOf(e) < 19 ? e.versions[0].chapter : 'art-' + e.id);
   for (const [id,point] of Object.entries(e.marks)) {
     assert(e.versions.every(v => v.roles[id]),e.id + '/' + id);
     assert(point.length === 2 && point.every(x => Number.isFinite(x) && x > 0 && x < 100));
   }
   for (const v of e.versions) {
     const cid = v.chapter, c = CHAPTERS.find(c => c.id === cid);
-    assert(c && !chaptersByEvent.has(cid),cid);
-    chaptersByEvent.set(cid,e.id);
-    assert(v.story && v.before && v.after && v.paragraphs.length && v.facts.length);
+    assert(c,cid);
+    if (!chaptersByEvent.has(cid)) chaptersByEvent.set(cid,new Set());
+    assert(!chaptersByEvent.get(cid).has(e.id));
+    chaptersByEvent.get(cid).add(e.id);
+    assert(v.story && v.paragraphs.length);
+    if (e.beat) {
+      // A scene may start or end the story, or have no dedicated study fact.
+      const {entry,index} = vm.runInContext('beatsByKey',context).get(e.beat);
+      assert.equal(entry.id,e.storyId);
+      assert(entry.beats[index][2][cid]);
+      for (const [offset,text] of [[-1,v.before],[1,v.after]]) {
+        const neighbor = entry.beats[index+offset];
+        assert.equal(text,neighbor?.[2][cid] ? neighbor[1] : '');
+      }
+      assert.deepEqual([...v.facts], Array.from(c.facts.keys()).filter(i=>v.paragraphs.includes(c.facts[i].p)));
+    } else assert(v.before && v.after && v.facts.length);
     for (const p of v.paragraphs) valid(c.book,[cid,p]);
     for (const i of v.facts) assert(c.facts[i],cid + '-' + i);
     for (const id of [...Object.keys(v.roles),...v.places,...v.objects]) {
@@ -67,16 +80,16 @@ for (const e of catalog) {
     }
     Object.assign(S,{scope:c.book, safe:2, read:[cid]});
     const projected = vm.runInContext('availableEvents()',context);
-    assert.equal(projected.length,1);
-    assert.equal(projected[0].id,e.id);
-    assert.equal(projected[0].versions.length,1);
-    assert.equal(projected[0].marks.length,Object.keys(e.marks).length);
+    const selected = projected.find(item => item.id === e.id);
+    assert(selected,e.id);
+    assert(projected.every(item => item.versions.length === 1 && item.versions[0].chapter === cid));
+    assert.equal(selected.marks.length,Object.keys(e.marks).length);
   }
 }
-assert.equal(chaptersByEvent.size,31);
-for (const [a,p,b,q,label] of links) {
+assert(chaptersByEvent.size >= 41);
+for (const [a,p,b,q,label,from,to] of links) {
   assert(label && chaptersByEvent.has(a) && chaptersByEvent.has(b));
-  assert.notEqual(chaptersByEvent.get(a),chaptersByEvent.get(b));
+  assert(from !== to && chaptersByEvent.get(a).has(from) && chaptersByEvent.get(b).has(to));
   valid(a[0],[a,p]);
   valid(a[0],[b,q]);
 }
@@ -103,7 +116,7 @@ for (const [id,chapters] of Object.entries(imageChapters)) {
   for (const c of chapters.split(' ')) assert(CHAPTERS.some(x=>x.id===c));
 }
 const shell = JSON.parse(fs.readFileSync('sw.js','utf8').match(/const SHELL=(.*);/)[1]);
-for (const id of ['tree','bride','anvil',...DATA.filter(hasPlate).map(e=>e.id)]) {
+for (const id of ['tree',...separateScenes,...DATA.filter(hasPlate).map(e=>e.id)]) {
   assert(shell.includes(plateFile(id)),id);
   assert(!shell.includes(plateFile(id,true)));
   for (const full of [true,false]) assert(fs.statSync(plateFile(id,full)).size > 1000);
@@ -123,7 +136,7 @@ for (const scope of ['all','g','s']) for (const safe of [0,1,2]) {
   }
 }
 Object.assign(S,{scope:'all',safe:0,read:[]});
-console.log(catalog.length,'paintings,',chaptersByEvent.size,'accounts,',links.length,'event links checked');
+console.log(catalog.length,'paintings,',catalog.flatMap(e => e.versions).length,'accounts,',links.length,'event links checked');
 for (const [id, label, ...refs] of vm.runInContext('clues', context)) {
   assert(byId[id] && label && refs.length);
   for (const [c, p] of refs) valid(c[0], [c, p]);
@@ -180,7 +193,10 @@ for (const scope of ['all', 'g', 's']) {
     if (q.ch) valid(q.ch[0], [q.ch, q.p]);
     if (q.options) {
       assert(q.options.includes(q.answer), q.key);
-      assert.equal(q.options.length, q.pair ? 2 : 4, q.key);
+      if (q.mode === 'find') {
+        assert(q.marks.length >= 2 && q.marks.some(m => m.id === q.target), q.key);
+        assert.equal(q.options.length, q.marks.length, q.key);
+      } else assert.equal(q.options.length, q.pair ? 2 : 4, q.key);
       assert.equal(
         new Set(q.options.map((x) => x.toLowerCase().replaceAll('ё', 'е'))).size,
         q.options.length,
@@ -192,13 +208,19 @@ for (const scope of ['all', 'g', 's']) {
       assert.equal(new Set(q.events.map((f) => f.text)).size, 3);
       if (q.ch) assert(q.events[0].p < q.events[1].p && q.events[1].p < q.events[2].p);
     }
+    if (q.mode === 'family') {
+      const [grand, parent, child] = q.ids;
+      assert(edges(child, 'Родитель').includes(parent) && edges(parent, 'Родитель').includes(grand), q.key);
+      assert.equal(q.answer, q.chain[1]);
+    }
     if (q.mode === 'link') {
       const [a, b] = q.ids;
       assert(q.proof.length > 0 && records.get(a).some((r) => r[1] === b && r[0] === q.key.split('.')[2]));
       assert(q.proof.every(([c]) => scope === 'all' || c[0] === scope));
     }
   }
-  assert.equal(modes.size, 8);
+  assert.deepEqual(modes, new Set(['quiz','hint','back','match','odd','order','truth','link',
+    'portrait','scene','world','item','find','family']));
   console.log(
     scope,
     questions.length,

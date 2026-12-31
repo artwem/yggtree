@@ -1,3 +1,23 @@
+function protectionControl(compact = false) {
+  const control = `<label class="bk-protection"><input type="checkbox" name="safe" role="switch" ${S.safe ? 'checked' : ''}>
+    Защита от спойлеров</label>`;
+  return compact ? control : control + `<p class="muted">При включённой защите доступны только отмеченные главы. В Великом древе после предупреждения видны все связи выбранных книг.</p>`;
+}
+
+function bindProtection(panel, redraw) {
+  const input = panel.querySelector('[name=safe]');
+  input.onchange = () => {
+    setProtection(input.checked ? 2 : 0);
+    redraw();
+    panel.querySelector('[name=safe]')?.focus({preventScroll:true});
+  };
+}
+
+function readingHint() {
+  return S.safe && !CHAPTERS.some(c => visible(c)) ?
+    '<p role="status">Выберите книгу и отметьте прочитанные главы, чтобы открыть истории и карточки.</p>' : '';
+}
+
 // Personal EPUBs stay on-device. Only the two indexed editions have stable paragraph IDs.
 (() => {
   const authors = { g: 'Нил Гейман', s: 'Юрий Светланов' };
@@ -11,8 +31,8 @@
     limit = 24;
   const downloaded = (book) => !!local[book];
   const read = (c) => S.read.includes(c.id);
-  const visible = (c) => !S.safe || read(c);
-  const inScope = (c) => S.scope === 'all' || S.scope === c.book;
+  const inScope = c => S.scope === 'all' || S.scope === c.book;
+  const visible = c => inScope(c) && (!S.safe || read(c));
 
   // These SHA-256 verified ZIP archives have a regular central directory, no ZIP comment.
   // Read only the indexed XHTML files. Nothing from the archive is inserted as markup.
@@ -103,7 +123,8 @@
 
   const button = (label, action, cls = 'btn') =>
     `<button class="${cls}" data-book-action="${action}">${label}</button>`;
-  const link = (c, p, label) => button(label, 'open:' + c.id + ':' + p, 'bk-link');
+  const link = (c, p, label, cls = 'bk-link') =>
+    `<a class="${cls}" href="#books/${c.id}${p ? '/' + p : ''}">${label}</a>`;
   const markKey = (c, p) => c.id + ':' + p;
   const bookmark = (c, p) =>
     button(
@@ -112,8 +133,9 @@
       'chip',
     );
   const upload = () =>
-    '<label class="btn bk-import">Добавить EPUB<input type="file" accept=".epub,application/epub+zip" multiple></label>';
-  const chapterTitle = (c) => esc(c.title);
+    '<label class="btn bk-import">Подключить электронную книгу<input type="file" accept=".epub,application/epub+zip"></label>';
+  const chapterTitle = (c) => visible(c) ? esc(c.title)
+    : 'Глава ' + (CHAPTERS.filter(t => t.book === c.book).indexOf(c) + 1);
   const source = (c) => authors[c.book] + ' · ' + chapterTitle(c);
   const readButton = (c) =>
     button(read(c) ? '✓ Прочитано' : 'Отметить прочитанной', 'read:' + c.id, read(c) ? 'chip active' : 'btn');
@@ -139,8 +161,8 @@
       const add = (text, p, type = "Главы") => {
         if (norm(text).includes(word)) hits.push([c, p, text, type]);
       };
-      add(c.title, 0);
       if (visible(c)) {
+        add(c.title, 0);
         const rows = local[c.book]?.[c.id];
         if (rows) rows.forEach((v, i) => add(v, i + 1, 'Фрагменты EPUB'));
         add(c.summary, 0);
@@ -152,230 +174,232 @@
   window.searchBooks = async (value) => {
     await restored;
     const word = norm(value.trim());
-    return matches(CHAPTERS.filter(inScope), word).map(([c, p, text, type]) => ({
+    return matches(CHAPTERS, word).map(([c, p, text, type]) => ({
       type, exact: norm(text) === word,
-      render: () => `<a class="bk-link" href="#books/${c.id}${p ? '/' + p : ''}"><small>${source(c)}${p ? ' · § ' + p : ''}</small>${highlight(text, word, true)}</a>`,
+      render: () => !visible(c) ? '' : `<a class="bk-link" href="#books/${c.id}${p ? '/' + p : ''}"><small>${source(c)}${p ? ' · § ' + p : ''}</small>${highlight(text, word, true)}</a>`,
     }));
   };
+  function bookShelf() {
+    return '<h1>Мои книги</h1>' + protectionControl() + readingHint() +
+      '<div class="bk-shelf">' + editions.map(book => {
+        const items = CHAPTERS.filter(c => c.book === book);
+        const last = S.read.slice().reverse().map(id => chapters.get(id)).find(c => c?.book === book);
+        return `<a href="#books/${book}" class="bk-cover panel">
+          <span class="bk-binding bk-${book}" aria-hidden="true">${icon('tree')}</span>
+          <span><small>${authors[book]}</small><strong>${titles[book]}</strong>
+          ${progress(items)}
+          ${last && visible(last) ? '<small>Последняя отметка · ' + chapterTitle(last) + '</small>' : ''}
+          ${inScope(items[0]) ? '' : '<small>Скрыто фильтром источника</small>'}</span></a>`;
+      }).join('') + '</div>';
+  }
+
+  function progress(items) {
+    const count = items.filter(read).length;
+    return `<small>Прочитано ${count} из ${items.length}</small>
+      <progress aria-label="Прочитано глав" value="${count}" max="${items.length}"></progress>`;
+  }
+
   function catalog(list) {
     const word = norm(query.trim());
     if (word) {
       const hits = matches(list, word);
-      return (
-        `<p class="muted" role="status">${hits.length ? 'Найдено фрагментов · ' + hits.length : 'Совпадений нет. Попробуйте часть слова или другое написание.'}</p>` +
-        hits
-          .slice(0, limit)
-          .map(([c, p, text]) =>
-            link(c, p, `<small>${source(c)} ${p ? '· § ' + p : ''}</small>${highlight(text, word, true)}`),
-          )
-          .join('') +
-        (hits.length > limit ? button('Показать ещё', 'more') : '')
-      );
+      return `<p class="muted" role="status">${hits.length ? 'Совпадений · ' + hits.length :
+        'Совпадений нет. Попробуйте часть слова или проверьте отметки чтения.'}</p>` +
+        hits.slice(0, limit).map(([c, p, text]) =>
+          link(c, p, '<small>' + chapterTitle(c) + '</small>' + highlight(text, word, true)),
+        ).join('') + (hits.length > limit ? button('Показать ещё', 'more') : '');
     }
-    const saved = S.bookmarks
-      .map((key) => key.split(':'))
-      .map(([id, p]) => [chapters.get(id), Number(p)])
-      .filter(([c, p]) => c && list.includes(c) && visible(c) && p > 0);
-    return (
-      (saved.length
-        ? '<h2>Закладки</h2>' + saved.map(([c, p]) => link(c, p, source(c) + ' · § ' + p)).join('')
-        : '') +
-      editions
-        .map((book) => {
-          const items = list.filter((c) => c.book === book);
-          const pos = S.positions?.[book];
-          const last =
-            Array.isArray(pos) &&
-            items.find((t) => t.id === pos[0] && visible(t) && Number.isInteger(pos[1]));
-          if (!items.length) return '';
-          return `<section class="panel bk-volume"><small>${authors[book]}</small>
-          <h2>${titles[book]}</h2><div class="row"><span class="muted">Прочитано ${items.filter(read).length} из ${items.length}</span>
-          ${downloaded(book) ? button('Отключить EPUB', 'remove:' + book, 'chip') : '<span class="muted">Без EPUB</span>'}</div>
-          ${last && downloaded(book) ? link(last, pos[1], 'Последний фрагмент · ' + chapterTitle(last) + ' · § ' + pos[1]) : ''}
-          <progress value="${items.filter(read).length}" max="${items.length}"></progress>
-          <div class="chips">${button('Отметить все', 'all:' + book, 'chip')}${button('Снять отметки', 'none:' + book, 'chip')}</div>
-          ${items
-            .map(
-              (c, i) =>
-                (groups[c.id] ? '<h3>' + groups[c.id] + '</h3>' : '') +
-                `
-            <div class="bk-entry"><button class="bk-link" data-book-action="open:${c.id}"><span>${String(i + 1).padStart(2, '0')}</span>${chapterTitle(c)}</button>
-            <button type="button" class="bk-tick" aria-pressed="${read(c)}" aria-label="Прочитано · ${chapterTitle(c)}" data-book-action="read:${c.id}">${read(c) ? '✓' : '○'}</button></div>`,
-            )
-            .join('')}
-          </section>`;
-        })
-        .join('')
-    );
+    return list.map((c, i) => {
+      const label = chapterTitle(c);
+      return (groups[c.id] && visible(c) ? '<h3>' + groups[c.id] + '</h3>' : '') +
+        `<div class="bk-entry">
+          ${link(c, 0, visible(c) ? '<span>' + String(i + 1).padStart(2, '0') + '</span>' + label : label)}
+          <button class="bk-tick" aria-pressed="${read(c)}" aria-label="Прочитано · ${label}"
+            data-book-action="read:${c.id}">${read(c) ? '✓' : '○'}</button></div>`;
+    }).join('');
   }
 
-  function detail(c, p) {
-    const index = CHAPTERS.filter((t) => t.book === c.book);
-    const at = index.indexOf(c);
+  function volume(book, list) {
+    const [chapter, paragraph] = Array.isArray(S.positions?.[book]) ? S.positions[book] : [];
+    const last = list.find(c => c.id === chapter && visible(c));
+    const saved = S.bookmarks.map(key => key.split(':')).map(([id,p]) => [chapters.get(id), +p])
+      .filter(([c,p]) => list.includes(c) && visible(c) && p > 0);
+    return `<small>${authors[book]}</small><h1>${titles[book]}</h1>
+      ${progress(list)}${protectionControl(true)}
+      <div class="chips">${button('Отметить все', 'all:' + book, 'chip')}${button('Снять отметки', 'none:' + book, 'chip')}</div>
+      ${last && local[book]?.[chapter]?.[paragraph - 1] ? link(last, paragraph, 'Продолжить чтение · ' + chapterTitle(last)) : ''}
+      <div class="bk-file">
+      ${downloaded(book) ? button('Отключить книгу', 'remove:' + book, 'btn') : upload()}
+      <details><summary>Какой файл подойдёт?</summary><p class="muted">Отмечать главы можно без файла. Для поиска по полному тексту и чтения отрывков нужен исходный EPUB этого издания. Другие издания отличаются разбивкой на абзацы. Текст остаётся в этом браузере.</p></details>
+      <div role="status" class="bk-notice"></div></div>
+      ${saved.length ? '<details><summary>Закладки</summary>' + saved.map(([c,p]) =>
+        link(c,p,chapterTitle(c) + ' · § ' + p)).join('') + '</details>' : ''}
+      <h2>Содержание</h2>
+      <input type="search" aria-label="Поиск по книге" placeholder="Имя, предмет, место или фраза" maxlength="160" value="${esc(query)}">
+      ${S.safe ? '<p class="muted">Поиск только по отмеченным главам. Нажмите кружок рядом с номером, чтобы отметить главу.</p>' : ''}
+      <div class="bk-results">${catalog(list)}</div>`;
+  }
+
+  function detail(c, p, list) {
+    const at = list.indexOf(c);
+    const title = '<small>' + authors[c.book] + ' · Глава ' + (at + 1) + '</small>';
+    const controls = '<div class="chips">' + readButton(c) +
+      button('Прочитано до этой главы', 'until:' + c.id, 'chip') + '</div>';
+    if (!visible(c)) return title + '<h1>Глава скрыта</h1><p>Включена защита от спойлеров. Отметьте прочитанную главу, чтобы увидеть подробности.</p>' + controls;
     const rows = local[c.book]?.[c.id];
-    const allowed = visible(c);
     const word = norm(query.trim());
     let passage = '';
-    if (allowed && p) {
-      if (rows?.[p - 1]) {
-        const atRow = (i) =>
-          `<p class="${i === p ? 'bk-focus' : ''}"><small>§ ${i}</small> ${highlight(rows[i - 1], word)}</p>`;
-        passage = `<section class="panel bk-passage"><div class="row">${button('← Назад', 'prev:' + Math.max(1, p - 1), 'chip')}${bookmark(c, p)}
-          ${button('Далее →', 'prev:' + Math.min(rows.length, p + 1), 'chip')}</div>
-          ${[p - 1, p, p + 1]
-            .filter((i) => rows[i - 1])
-            .map(atRow)
-            .join('')}</section>`;
-      } else if (!rows) {
-        const fact = c.facts.find((f) => f.p === p);
-        passage = `<section class="panel"><div class="row"><b>Абзац ${p}</b>${bookmark(c, p)}</div>
-          ${fact ? '<p>' + esc(fact.text) + '</p>' : ''}<p>Для просмотра фрагмента добавьте EPUB. Текст останется в этом браузере.</p>${upload()}</section>`;
-      }
-    }
-    const people = allowed
-      ? entities()
-          .map((e) => [e, refs(e).find((r) => r.id === c.id)])
-          .filter((pair) => pair[1])
-          .sort((a, b) => a[1].p - b[1].p)
-      : [];
-    return `<div class="row">${button(query ? '← К результатам' : '← Книги', 'back', 'chip')}<small>${authors[c.book]} · ${at + 1} / ${index.length}</small></div>
-      <h1>${chapterTitle(c)}</h1>${!p && window.visuals ? visuals.scene(c) + chapterEvent(c) : ''}${passage}
-      <div class="row">${readButton(c)}${button('Прочитано до этой главы', 'until:' + c.id, 'chip')}${allowed ? button('Тренировка', 'study:' + c.id, 'btn primary') : ''}</div>
-      ${
-        allowed
-          ? `<p class="bk-summary">${esc(c.summary)}</p>
-      ${people.length ? '<h2>В этой главе</h2><div class="chips">' + people.map(([e]) => button(esc(nameOf(e)), 'person:' + e.id, 'chip')).join('') + '</div>' : ''}
-      <h2>Факты</h2>${c.facts.map((f) => link(c, f.p, '<small>§ ' + f.p + '</small>' + esc(f.text))).join('')}
-      ${rows ? `<form class="row bk-jump"><label>Абзац <input type="number" min="1" max="${rows.length}" required value="${p || 1}"> из ${rows.length}</label><button class="btn">Открыть</button></form>` : ''}`
-          : '<p class="muted">Отметьте главу прочитанной, чтобы открыть подробности и тренировку.</p>'
-      }
-      <div class="bk-next">${at > 0 ? link(index[at - 1], 0, '← ' + chapterTitle(index[at - 1])) : '<span></span>'}
-      ${at + 1 < index.length ? link(index[at + 1], 0, chapterTitle(index[at + 1]) + ' →') : ''}</div>`;
+    if (p && rows?.[p - 1]) {
+      const atRow = i => `<p class="${i === p ? 'bk-focus' : ''}">${highlight(rows[i-1], word)}</p>`;
+      passage = `<section class="panel bk-passage"><div class="row">
+        ${p > 1 ? link(c, p - 1, '← Предыдущий абзац', 'chip') : ''}
+        ${bookmark(c, p)}
+        ${p < rows.length ? link(c, p + 1, 'Следующий абзац →', 'chip') : ''}</div>
+        ${[p - 1, p, p + 1].filter(i => rows[i - 1]).map(atRow).join('')}</section>`;
+    } else if (p && !rows) {
+      passage = `<section class="panel">${bookmark(c,p)}
+        <p>Для чтения отрывка подключите исходный EPUB этого издания. Текст останется в браузере.</p>
+        ${upload()}<div role="status" class="bk-notice"></div></section>`;
+    } else if (p) passage = '<p role="alert">Такого абзаца нет. Проверьте номер в подробностях.</p>';
+    const people = entities().map(e => [e, visibleRefs(e).find(r => r.id === c.id)])
+      .filter(pair => pair[1]).sort((a,b) => a[1].p - b[1].p);
+    const stories = chapterEvent(c);
+    const pictures = !p && window.visuals ? scenesForChapter(c).map(scene =>
+      `<a href="#events/${scene.id}" class="scene" data-image="${scene.image}"
+        aria-label="К истории · ${esc(scene.title)}">${visuals.painting(scene)}</a>`).join('') : '';
+    const adjacent = (item, arrow) => item && visible(item) ? link(item, 0, arrow + chapterTitle(item)) : '<span></span>';
+    return `${title}<h1>${chapterTitle(c)}</h1>${passage}
+      ${controls}${pictures ? '<div class="bk-scenes">' + pictures + '</div>' : ''}<p class="bk-summary">${esc(c.summary)}</p>
+      ${stories ? '<h2>События главы</h2>' + stories : ''}
+      ${people.length ? '<h2>В этой главе</h2><div class="chips">' +
+        people.map(([e]) => button(esc(nameOf(e)), 'person:' + e.id, 'chip')).join('') + '</div>' : ''}
+      ${c.facts.length ? '<h2>Факты</h2>' + c.facts.map(f => link(c, f.p, esc(f.text) +
+         '<small>Перейти к отрывку</small>')).join('') : ''}
+      <details><summary>Подробности</summary>
+        ${p ? '<p>Абзац ' + p + '</p>' : ''}
+        ${rows ? `<form class="row bk-jump"><label>Абзац <input type="number" min="1" max="${rows.length}" required value="${p || 1}"> из ${rows.length}</label>
+        <button class="btn">Перейти к отрывку</button></form>` : ''}
+        <a href="#books/${c.book}">Содержание книги</a>
+      </details>
+      <div class="bk-next">${adjacent(list[at - 1], '← ')}${adjacent(list[at + 1], '→ ')}</div>`;
   }
 
   window.openPassage = (id, p) => go('books', id, p);
   window.renderBooks = async (root, id, p) => {
-    if (!Array.isArray(S.bookmarks)) S.bookmarks = [];
-    S.bookmarks = S.bookmarks.filter((key) => typeof key === 'string' && /^[gs]\d+:\d+$/.test(key));
     const panel = document.createElement('div');
     panel.className = 'bk';
     root.replaceChildren(panel);
     if (!ready) await restored;
     if (!root.contains(panel)) return;
-    const list = CHAPTERS.filter(inScope),
-      c = list.find((t) => t.id === id);
-    S.positions ||= {};
-    if (c && visible(c) && p && local[c.book]?.[c.id]?.[p - 1]) {
-      S.positions[c.book] = [c.id, p];
-      save();
+    const c = chapters.get(id);
+    const book = c?.book || id;
+    const list = CHAPTERS.filter(t => t.book === book);
+    if (id && (!editions.includes(book) || !inScope(list[0]))) {
+      panel.innerHTML = '<h1>Книга недоступна</h1>' +
+        (list.length ? '<p>Выбран другой источник.</p>' + button('Показать обе книги', 'reset') : '<p>Проверьте ссылку.</p>') +
+        '<p><a href="#books">Мои книги</a></p>';
+      const reset = panel.querySelector('button');
+      if (reset) reset.onclick = () => { setScope('all'); render(); };
+      return;
     }
+    query = history.state?.bookQuery || '';
+    limit = history.state?.bookLimit || 24;
     p = Number.isSafeInteger(+p) && +p > 0 && +p <= 10000 ? +p : 0;
-    if (p && c && visible(c) && (!local[c.book] || local[c.book][id]?.[p - 1]))
-      window.recordVisit?.('books/' + id + '/' + p);
-    function draw(message = '') {
-      const active = editions.filter((k) => list.some((t) => t.book === k) && downloaded(k));
-      panel.innerHTML =
-        `<div role="status">${esc(message)}</div>` +
-        (c
-          ? detail(c, p)
-          : `
-        <div class="row"><h1>Книги</h1>${upload()}</div>
-        <input type="search" aria-label="Поиск по книгам" placeholder="Имя, предмет, место или фраза" maxlength="160" value="${esc(query)}">
-        <p class="muted">Поиск по главам и фактам${active.length ? ' и по тексту EPUB (' + active.map((k) => authors[k]).join(', ') + ').' : '. Добавьте EPUB, чтобы искать по тексту.'}
-        ${S.safe ? 'Для непрочитанных глав доступны только названия.' : ''} Файлы остаются в вашем браузере.</p>
-        <div class="bk-results">${catalog(list)}</div>`);
-      const search = panel.querySelector('[type=search]');
-      if (search)
-        search.oninput = () => {
-          limit = 24;
-          query = search.value;
-          panel.querySelector('.bk-results').innerHTML = catalog(list);
-        };
-      const form = panel.querySelector('form');
-      if (form)
-        form.onsubmit = (e) => {
-          e.preventDefault();
-          openPassage(c.id, +form.querySelector('input').value);
-        };
-      const uploadInput = panel.querySelector('[type=file]');
-      if (uploadInput)
-        uploadInput.onchange = async () => {
-          const notes = [];
-          uploadInput.disabled = true;
-          for (const file of Array.from(uploadInput.files)) {
-            try {
-              const { book, result } = await unpack(file);
-              local[book] = result;
-              try {
-                await cache(book, result);
-                notes.push(authors[book] + ' · EPUB подключён.');
-              } catch {
-                notes.push(authors[book] + ' · Текст доступен до закрытия страницы.');
-              }
-            } catch (e) {
-              notes.push(e.message);
-            }
-          }
-          draw(notes.join(' '));
-        };
+    function track() {
+      if (!c || !visible(c)) return;
+      if (p && local[book]?.[id]?.[p - 1]) {
+        (S.positions ||= {})[book] = [id, p];
+        save();
+      }
+      recordVisit('books/' + id + (p && (!local[book] || local[book][id]?.[p - 1]) ? '/' + p : ''));
     }
-    panel.onclick = async (event) => {
+    function draw(focusAction) {
+      const expanded = [...panel.querySelectorAll('details')].map(el => el.open);
+      panel.innerHTML = c ? detail(c, p, list) : book ? volume(book, list) : bookShelf();
+      panel.querySelectorAll('details').forEach((el, i) => { el.open = !!expanded[i]; });
+      if (!c) bindProtection(panel, draw);
+      const search = panel.querySelector('[type=search]');
+      if (search) search.oninput = () => {
+        query = search.value;
+        limit = 24;
+        atlasNav.patch({bookQuery:query, bookLimit:limit});
+        panel.querySelector('.bk-results').innerHTML = catalog(list);
+      };
+      const form = panel.querySelector('form');
+      if (form) form.onsubmit = e => {
+        e.preventDefault();
+        openPassage(id, +form.querySelector('input').value);
+      };
+      const uploadInput = panel.querySelector('[type=file]');
+      if (uploadInput) uploadInput.onchange = async () => {
+        const file = uploadInput.files[0];
+        if (!file) return;
+        uploadInput.disabled = true;
+        const notice = panel.querySelector('.bk-notice');
+        notice.textContent = 'Проверяем издание…';
+        try {
+          const data = await unpack(file);
+          if (data.book !== book) throw Error('Это другая книга. Выберите издание автора «' + authors[book] + '».');
+          local[book] = data.result;
+          let message = 'Книга подключена.';
+          try {
+            await cache(book, data.result);
+          } catch {
+            message = 'Текст доступен до закрытия страницы. Проверьте свободное место в браузере.';
+          }
+          if (!root.contains(panel)) return;
+          track();
+          draw('remove:' + book);
+          const status = panel.querySelector('.bk-notice') || document.createElement('p');
+          if (!status.isConnected) { status.setAttribute('role','status'); panel.prepend(status); }
+          status.textContent = message;
+        } catch (error) {
+          notice.textContent = error.message;
+          uploadInput.value = '';
+          uploadInput.disabled = false;
+        }
+      };
+      if (focusAction) panel.querySelector('[data-book-action="' + focusAction + '"]')?.focus({preventScroll:true});
+    }
+    panel.onclick = async event => {
       const target = event.target.closest('[data-book-action]');
       if (!target) return;
       const [action, key, num] = target.dataset.bookAction.split(':');
-      if (action === 'all' || action === 'none') {
-        const ids = list.filter((t) => t.book === key).map((t) => t.id);
-        if (action === 'none' && !confirm('Снять отметки о прочтении этой книги?')) return;
-        S.read = S.read.filter((i) => !ids.includes(i));
-        if (action === 'all') S.read.push(...ids);
-        save();
-        draw();
-        return;
-      }
-      if (action === 'until') {
-        const ids = list.filter((t) => t.book === c.book).map((t) => t.id);
-        S.read = Array.from(new Set(S.read.concat(ids.slice(0, ids.indexOf(key) + 1))));
-        save();
-        draw();
-        return;
-      }
-      if (action === 'open') return openPassage(key, +num || undefined);
-      if (action === 'prev') return openPassage(c.id, +key);
       if (action === 'person') return preview(key, source(c), target);
-      if (action === 'study') return go(action, key);
-      if (action === 'back') return go('books');
       if (action === 'more') {
         limit += 24;
+        atlasNav.patch({bookLimit:limit});
         panel.querySelector('.bk-results').innerHTML = catalog(list);
         return;
       }
       if (action === 'remove') {
+        if (!confirm('Удалить текст из этого браузера? Отметки и закладки сохранятся.')) return;
         try {
-          await cache(key, null);
+          await cache(book, null);
         } catch {
-          return draw('Не удалось очистить хранилище браузера.');
-        }
-        delete local[key];
-      }
-      if (action === 'read' || action === 'mark') {
-        const a = action === 'read' ? S.read : S.bookmarks;
-        const value = action === 'read' ? key : key + ':' + num;
-        if (a.includes(value)) a.splice(a.indexOf(value), 1);
-        else a.push(value);
-        save();
-        if (action === 'read' && !c && !(S.safe && S.bookmarks.some((x) => x.startsWith(key + ':')))) {
-          target.textContent = a.includes(value) ? '✓' : '○';
-          target.setAttribute('aria-pressed', String(a.includes(value)));
-          const volume = target.closest('.bk-volume');
-          const progress = volume.querySelector('progress');
-          progress.value = volume.querySelectorAll('[aria-pressed=true]').length;
-          volume.querySelector('.row .muted').textContent =
-            'Прочитано ' + progress.value + ' из ' + progress.max;
+          panel.querySelector('.bk-notice').textContent = 'Не удалось очистить хранилище браузера. Повторите попытку.';
           return;
         }
+        delete local[book];
+      } else if (action === 'mark') {
+        toggle(S.bookmarks, key + ':' + num);
+      } else {
+        const ids = list.map(t => t.id);
+        if (action === 'none') {
+          if (!confirm('Снять отметки о прочтении этой книги?')) return;
+          S.read = S.read.filter(i => !ids.includes(i));
+        } else if (action === 'read') {
+          S.read = S.read.includes(key) ? S.read.filter(i => i !== key) : S.read.concat(key);
+        } else if (action === 'all' || action === 'until') {
+          const subset = action === 'all' ? ids : ids.slice(0, ids.indexOf(key) + 1);
+          S.read = [...new Set([...S.read, ...subset])];
+        } else return;
+        save();
+        track();
       }
-      draw();
+      draw(target.dataset.bookAction);
     };
+    track();
     draw();
   };
 })();

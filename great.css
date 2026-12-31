@@ -89,9 +89,7 @@
   background: #102927;
   border-radius: 4px;
 }
-.gtLegend + .gtMap {
-  border-radius: 0 0 18px 18px;
-}
+
 .gtMap aside i {
   display: inline-block;
   width: 11px;
@@ -360,7 +358,8 @@
     left: 8px;
   }
   .gtMap:has(aside:not([hidden])) .gtMini {
-    display: none;
+    top: 8px;
+    bottom: auto;
   }
 }
 
@@ -394,8 +393,83 @@
   letter-spacing: 0.08em;
   pointer-events: none;
 }
+.gtLayers > summary {
+  cursor: pointer;
+  padding: 10px 4px;
+  min-height: 44px;
+}
+.gtLayers .gtLegend {
+  border-radius: 12px;
+}
+.gtFind h3 {
+  font-size: 1rem;
+  margin: 8px;
+}
+.gtNotice {
+  font-size: .94rem;
+  margin: 8px 0;
+}
+.gtNotice:empty { display: none; }
+.gtMap .gtNode.dim:not(:hover, :focus-visible) {
+  opacity: .14;
+  box-shadow: none;
+}
+.gtNode.dim :is(b, small) { visibility: hidden; }
+.gtMap aside .chips .chip {
+  padding: 6px 8px;
+  min-height: 40px;
+  font-size: .9rem;
+}
+.gtMap aside .chips {
+  clear: both;
+  padding-top: 8px;
+  gap: 6px;
+}
+.gtMap aside :is(h2, button, small) {
+  overflow-wrap: anywhere;
+}
+.gtMap aside button[data-who] {
+  min-height: 44px;
+}
+.gtMap aside i { flex: none; }
+.gtMap aside summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding-block: 8px;
+}
+.gtPath {
+  padding-left: 1.4em;
+  margin-block: 12px;
+}
+.gtPath li + li {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.gtMap aside .gtPath button {
+  padding-inline: 0;
+}
+.gtMap aside .gtPath a {
+  display: inline-block;
+  padding-block: 6px;
+}
+.gtMap .gtFocus { max-width: calc(100% - 24px); }
+.gtMap .gtFocus button { overflow-wrap: anywhere; }
+.gtMap .gtZoom { max-width: calc(75% - 12px); }
+.gtMap .gtZoom button { white-space: normal; }
+.gtMap .gtPort.moving .gtWorld,
+.mapFrame.moving .worldMap { transition: none; }
+.mapFrame:has(.worldMap) { touch-action: none; user-select: none; }
 @media (max-width: 700px) {
   .gtMap {
-    height: clamp(360px, calc(100dvh - 320px), 600px);
+    height: max(360px, calc(100dvh - 230px));
   }
+  .gtMap .gtZoom { left: 8px; bottom: 8px; }
+  .gtMap .gtZoom button { padding-inline: 6px; }
+  .gtMap .gtMini { right: 8px; bottom: 8px; width: min(22%, 88px); }
+  .gtMap aside { padding: 10px; }
+  .gtMap aside :is(.print, .monogram) { width: 44px; height: 44px; margin-right: 8px; }
+  .gtMap aside .chips { margin: 0; gap: 4px; }
+  .gtMap aside .chips .chip { font-size: .8rem; padding-inline: 5px; }
 }
+.immersive .gtMap { height: calc(100dvh - 100px); }
+.immersive .mapFrame { width: min(100%, 60dvh); }

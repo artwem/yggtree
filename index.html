@@ -13,25 +13,28 @@
     <link rel="stylesheet" href="study.css" />
     <link rel="stylesheet" href="visual.css" />
     <link rel="stylesheet" href="great.css" />
+    <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="articles.css" />
+    <link rel="stylesheet" href="stories.css" />
   </head>
   <body>
-    <header>
+    <header id="masthead">
       <div class="wrap row">
         <a href="#home" class="brand row"
           ><img src="assets/tree.svg" width="48" height="48" alt="" /><span
             >YGGTREE<small>От Гиннунгагапа до Рагнарёка</small></span
           ></a
         >
+        <a id="pageBack" hidden data-icon="back" aria-label="Назад"></a>
+        <b id="pageTitle" hidden></b>
+        <nav id="nav" aria-label="Основное меню"></nav>
         <div class="row tools">
           <button id="discover" data-icon="search" aria-label="Поиск по всему атласу"></button>
           <button id="focusMode" hidden></button>
-          <a href="#saved" data-icon="star" aria-label="Избранное"></a
-          ><button id="theme" aria-label="Сменить тему"></button
-          ><a href="#settings" data-icon="tune" aria-label="Настройки"></a>
+          <a id="savedLink" href="#saved" data-icon="star" aria-label="Избранное"></a>
         </div>
       </div>
     </header>
-    <nav id="nav" aria-label="Основное меню"></nav>
     <div class="wrap" id="sourceBar">
       <select id="scope" aria-label="Источник">
         <option value="all">Все книги</option>
@@ -49,15 +52,22 @@
     <script src="gaiman-extra.js"></script>
     <script src="svetlanov-extra.js"></script>
     <script src="refs.js"></script>
+    <script src="profile.js"></script>
+    <script src="navigation.js"></script>
+    <script src="panels.js"></script>
     <script src="books.js"></script>
     <script src="study.js"></script>
     <script src="tree.js"></script>
     <script src="great.js"></script>
     <script src="events.js"></script>
+    <script src="story-feed.js"></script>
     <script src="atlas.js"></script>
     <script src="collection.js"></script>
     <script src="visual.js"></script>
     <script src="discovery.js"></script>
+    <script src="retellings.js"></script>
+    <script src="articles.js"></script>
+    <script src="facts.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

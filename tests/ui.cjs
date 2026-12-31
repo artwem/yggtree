@@ -37,8 +37,9 @@ const { chromium } = require('playwright'),
     });
     await p.goto(process.env.YGG_URL || 'http://127.0.0.1:' + server.address().port + '/yggtree/');
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
-    await testMenuSwitch(b, p.url());
-    await testTouchMenu(b, p.url());
+    const base = p.url().split('#')[0];
+    await testMenuSwitch(b, base);
+    await testTouchMenu(b, base);
     await testAtlas(b, p.url(), errors, shots);
     await testEvents(b, p.url(), errors, shots);
     await testDiscovery(b, p.url(), errors, shots);
@@ -49,28 +50,36 @@ const { chromium } = require('playwright'),
     assert.equal(await reader.locator('.dailyFact').count(), 0);
     assert(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await reader.locator('#startReading').click();
-    await reader.locator('[data-book-action="read:g16"]').waitFor();
-    await reader.locator('.brand').click();
+    await reader.locator('[href="#books/g"]').waitFor();
+    await reader.locator('#nav a[href="#home"]').click();
     assert.equal(await reader.locator('.scene, .dailyFact').count(), 0);
-    await reader.locator('.welcome a[href="#books"]').click();
+    await reader.locator('#landing a[href="#books"]').click();
+    await reader.locator('[href="#books/g"]').click();
     await reader.locator('[data-book-action="read:g16"]').click();
-    await reader.locator('.brand').click();
+    await reader.locator('#nav a[href="#home"]').click();
     await reader.waitForURL('**/#home');
     await reader.reload();
-    await reader.locator('.dailyFact[href^="#facts/g16-"]').waitFor();
+    await reader.locator('a.feature').waitFor();
     assert.equal(await reader.evaluate(() => S.safe), 2);
-    assert.equal(await reader.locator('.feature .scene').getAttribute('data-scene'), '4');
+    assert(await reader.evaluate(() => atlasItems('events').some(e => e.versions.some(v => v.chapter === 'g16') &&
+      $('a.feature').hash === '#events/' + e.id)));
     await reader.evaluate(() => go('tree', 'time'));
-    await reader.waitForURL('**/#events');
-    await reader.locator('.scene[data-scene="4"]').waitFor();
-    assert.equal(await reader.locator('.scene').count(), 1);
-    await reader.locator('.scene').click();
+    await reader.waitForURL('**/#books');
+    await reader.locator('.bk-cover[href="#books/g"]').click();
+    await reader.locator('.bk-entry [href="#books/g16"]').click();
+    const chapterArt = reader.locator('.bk-scenes .scene');
+    await chapterArt.first().waitFor();
+    assert.deepEqual(await chapterArt.evaluateAll(nodes => nodes.map(n=>n.hash.split('/')[1])),
+      ['binding','serpent-cast','hel-realm','wolf-chains','thin-ribbon','tyr-pledge']);
+    await reader.locator('.bk-scenes [href="#events/tyr-pledge"]').click();
+    await reader.locator('.eventDetail [data-event=tyr-pledge]').click();
     await reader.locator('#viewer .painting').waitFor();
     await reader.keyboard.press('Escape');
     await reader.close();
     await p.locator('#openAtlas').click();
     await p.reload();
-    await p.locator('.dailyFact').waitFor();
+    await p.locator('a.feature').waitFor();
+    assert.equal(await p.locator('.dailyFact').count(), 0);
     await p.screenshot({ path: shots + '/home.png' });
     console.log(
       await p.evaluate(() => [
@@ -80,8 +89,8 @@ const { chromium } = require('playwright'),
         allFacts().length,
         studyStats(),
         trainingCount(),
-        matches('Тир')
-          .map((e) => e.name)
+        ranked('Тир')
+          .map(([e]) => e.name)
           .slice(0, 4),
       ]),
     );
@@ -125,43 +134,36 @@ const { chromium } = require('playwright'),
         ]);
         assert(excess <= 1 && len >= 5, [page, width, excess, len].join(' '));
         if (page === 'person/gleipnir') {
-          assert(await p.locator('.relGroup [href="#person/fenrir"]').count());
+          assert(await p.locator('#articleRelations [href="#person/fenrir"]').count());
           if (width === 390) await p.screenshot({ path: shots + '/gleipnir-test.png' });
         }
         if (page === 'person/loki/links') {
-          const kids = p.locator('.relGroup').filter({ hasText: 'Дети' });
-          assert.equal(await kids.count(), 1);
-          assert((await kids.locator('a').count()) >= 5);
+          for (const id of ['fenrir','hel','jormungandr','narvi','sleipnir'])
+            assert.equal(await p.locator('#articleRelations [href="#person/' + id + '"]').count(),1);
         }
         if (page === 'person/thor/family') {
-          assert((await p.locator('#cardPedigree .node').count()) >= 5);
-          assert.equal(await p.locator('#cardPedigree path[data-child=ullr][data-parent=thor]').count(), 0);
-          await p.locator('#cardPedigree [data-dir=up]').click();
-          assert.equal(await p.locator('#cardPedigree [data-generation="1"]').count(), 0);
+          assert.equal(await p.locator('#cardPedigree').count(),0);
+          assert((await p.locator('#articleRelations a').count()) >= 5);
+          assert.equal(await p.locator('#articleRelations [href="#person/ullr"] small').textContent(),'Пасынок');
+          assert.equal(await p.locator('.articleMap[href="#tree/great/thor"]').count(),1);
         }
         if (page === 'tree/graph') {
-          if (width !== 320) {
-            assert.equal(await p.locator('#lineageSearch').inputValue(), 'Сигурд');
-            await p.locator('#lineageSearch').fill('');
-          }
-          await p.locator('.familyRoot>summary').first().click();
-          await p.locator('.familyRoot[open] [data-layout="list"]').click();
-          await p.locator('.familyRoot[open] [data-expand]').click();
-          assert((await p.locator('.familyRoot[open] .member').count()) > 5);
+          await p.locator('.gtFind input').fill('Сигурд');
+          await p.locator('.gtFind [data-branch=volsung]').click();
+          await p.locator('[data-expand]').click();
+          await p.locator('.gtMap aside [data-who=sigurd]').waitFor();
           assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-          if (width === 390) await p.screenshot({ path: shots + '/forest-test.png' });
-          await p.locator('#lineageSearch').fill('Сигурд');
-          assert((await p.locator('.familyRoot').count()) > 0);
+          if (width === 390) await p.screenshot({path:shots + '/forest-test.png'});
         }
         if (page === 'tree/worlds/midgard') {
-          if (width !== 320) assert((await p.locator('#worldInfo .worldGroup[open]').count()) > 5);
-          else await p.locator('#worldInfo .toggleGroups').click();
+          if (await p.locator('#worldInfo .worldGroup:not([open])').count())
+            await p.locator('#worldInfo .toggleGroups').click();
           assert((await p.locator('#worldInfo .worldGroup[open]').count()) > 5);
           if (width === 390) await p.screenshot({ path: shots + '/world-test.png' });
         }
         if (page === 'person/asgard/links') {
           if (width === 390) await p.screenshot({ path: shots + '/asgard-test.png' });
-          assert.equal(await p.locator('.relGroup h3').filter({ hasText: 'Обитатель' }).count(), 0);
+          assert.equal(await p.locator('#articleRelations [href="#person/odin"]').count(), 1);
         }
         if (width === 390 && ['home', 'study', 'books', 'tree', 'person/odin'].includes(page))
           await p.screenshot({ path: shots + '/mobile' + page.split('/')[0] + '.png' });
@@ -175,10 +177,10 @@ const { chromium } = require('playwright'),
         for (const e of entities()) {
           const edges = relations(e.id, true, fam),
             area = document.createElement('div');
-          area.innerHTML = e.world === e.id ? worldGroups(e.id, edges) : groupLinks(edges).html;
+          area.innerHTML = e.world === e.id ? worldGroups(e.id, edges) : articleLinks(e).close;
           const titles = [...area.querySelectorAll('h3,summary')].map((x) => x.firstChild.textContent.trim());
           if (new Set(titles).size !== titles.length) errors.push([e.id, 'duplicate heading']);
-          for (const row of area.querySelectorAll('.chips')) {
+          for (const row of area.querySelectorAll('.chips, .articleLinks')) {
             const links = Array.from(row.querySelectorAll('a'), (a) => a.hash);
             if (new Set(links).size !== links.length) errors.push([e.id, 'duplicate link']);
           }
@@ -189,17 +191,20 @@ const { chromium } = require('playwright'),
     });
     assert.deepEqual(complaints, []);
     await p.goto(p.url().split('#')[0] + '#home');
-    await p.locator('#query').fill('Мйольнир');
-    await p.locator('#results a[href="#person/mjolnir"]').click();
+    await p.locator('#query').click();
+    await p.locator('#sheet input').fill('Мйольнир');
+    await p.locator('#sheet a[href="#person/mjolnir"]').click();
     await p.locator('[data-list="stars"]').click();
-    await p.locator('#scope').selectOption('s');
+    await p.evaluate(() => { setScope('s'); return render(); });
     assert.equal(await p.locator('main h1').innerText(), 'Мйольнир');
-    await p.locator('#scope').selectOption('all');
-    await p.locator('#nav [href="#more"]').click();
-    await p.locator('#root [href="#books"]').click();
+    await p.evaluate(() => { setScope('all'); return render(); });
+    await p.evaluate(() => go('more'));
+    await p.locator('.more-groups [href="#books"]').click();
+    await p.locator('.bk-cover[href="#books/g"]').click();
     await p.locator('[data-book-action="read:g16"]').click();
+    await p.locator('#nav [href="#more"]').click();
     await p.locator('[href="#settings"]').click();
-    await p.locator('[name=safe][value="2"]').check();
+    await p.locator('[name=safe]').check();
     assert(await p.evaluate(() => allFacts().every((f) => f.c.id === 'g16')));
     await p.context().setOffline(true);
     await p.reload();
@@ -214,7 +219,7 @@ const { chromium } = require('playwright'),
     const saved = JSON.parse(fs.readFileSync(await (await download).path(), 'utf8'));
     assert.equal(saved.data.safe, 2);
     assert(!JSON.stringify(saved).includes('OPS/ch1-'));
-    await p.locator('[name=safe][value="0"]').check();
+    await p.locator('[name=safe]').uncheck();
     p.once('dialog', (d) => d.accept());
     await Promise.all([
       p.waitForEvent('load'),
@@ -224,7 +229,7 @@ const { chromium } = require('playwright'),
         buffer: Buffer.from(JSON.stringify(saved)),
       }),
     ]);
-    await p.locator('[name=safe][value="2"]:checked').waitFor();
+    await p.locator('[name=safe]:checked').waitFor();
     assert(await p.evaluate(() => S.sceneStars.includes('g16') && S.eventStars.includes('binding') &&
       S.trail.includes('person/mjolnir') && S.bookmarks.includes('g16:42')));
     const legacy = { ...saved.data };
@@ -240,32 +245,33 @@ const { chromium } = require('playwright'),
       }),
     ]);
     assert(await p.evaluate(() => S.stars.includes('mjolnir') && S.read.includes('g16') && S.safe === 2 && S.bookmarks.includes('g16:42') && !S.sceneStars.length && S.trail.includes('person/mjolnir')));
-    await p.locator('[name=safe][value="0"]').check();
+    await p.locator('[name=safe]').uncheck();
     await p.locator('#nav [href="#more"]').click();
     await p.locator('#root [href="#study"]').click();
-    await p.getByText('Тренировка дня · 10', { exact: true }).click();
+    await p.getByText('Начать · 10', { exact: true }).click();
     await p.getByText('Не помню', { exact: true }).click();
     await p.getByText('Далее', { exact: true }).click();
     assert.equal(await p.evaluate(() => studyStats().due), 1);
-    await p.locator('.brand').click();
-    await p.waitForSelector('#query');
-    await p.locator('#theme').click();
+    await p.evaluate(() => go('settings'));
+    await p.selectOption('[name=theme]', 'dark');
     await p.locator('#nav a[href="#tree"]').click();
-    await p.locator('[href="#tree/path"]').click();
-    await p.locator('#to').waitFor();
-    await p.locator('#from').selectOption('odin');
-    await p.locator('#to').selectOption('fenrir');
-    assert((await p.locator('#drawing').innerText()).includes('Фенрир'));
+    await compareOnTree(p, 'odin', 'fenrir', ['foes']);
+    await p.locator('.gtPath [data-who=fenrir]').waitFor();
     await p.locator('#nav [href="#more"]').click();
+    if (!await p.locator('.more-groups').count()) await p.locator('#nav [href="#more"]').click();
     await p.locator('#root [href="#facts"]').click();
-    await p.locator('#shuffle').click();
-    assert.equal(await p.locator('#cards article').count(), 1);
-    await p.locator('#nav [href="#more"]').click();
-    await p.locator('#root [href="#books"]').click();
+    assert.equal(await p.locator('#shuffle').count(),0);
+    await p.locator('#factQuery').fill('Тор');
+    assert(await p.locator('#cards article').count());
+    await p.evaluate(() => go('more'));
+    await p.locator('.more-groups [href="#books"]').click();
     const files = fs.readdirSync('.').filter((n) => n.endsWith('.epub'));
     if (files.length === 2) {
-      await p.locator('.bk-import input').setInputFiles(files);
-      await p.locator('.bk [role=status]').filter({ hasText: 'EPUB подключён' }).waitFor();
+      for (const id of ['s','g']) {
+        await p.evaluate(id => go('books', id), id);
+        await p.locator('.bk-import input').setInputFiles(files.find(f => (/Svetlanov/i.test(f) ? 's' : 'g') === id));
+        await p.locator('.bk-notice').filter({hasText:'Книга подключена'}).waitFor();
+      }
       await p.reload();
       await p.waitForSelector('[data-book-action="remove:g"]');
       await p.locator('.bk input[type=search]').fill('Фенрир');
@@ -274,40 +280,49 @@ const { chromium } = require('playwright'),
     }
 
     await p.evaluate(() => go('study', 'routes'));
-    await p.locator('.tr-choice').first().click();
-    await p.getByText('Начать тренировку', { exact: true }).click();
+    await p.locator('[href="#study/route-0"]').click();
+    p.once('dialog', d => d.accept());
+    await p.getByText('Начать · 10', { exact: true }).click();
     for (let i = 0; i < 10; i++) {
       await p.getByText('Не помню', { exact: true }).click();
       await p.getByText(i === 9 ? 'Итоги' : 'Далее', { exact: true }).click();
     }
-    await p.getByText(/Верно 0 из 10/).waitFor();
+    await p.getByText('Верно · 0 из 10', { exact:true }).waitFor();
     await p.reload();
-    const route = await p.locator('.tr-choice').first().innerText();
-    assert.match(route, /Попробовано: \d+ · Освоено: 0/);
-    assert.doesNotMatch(route, /Пройден/);
+    assert(await p.evaluate(() => S.study.round.done && S.study.round.keys.length === 10 &&
+      S.study.round.keys.every(k => S.study.cards[k].miss && S.study.cards[k].stage === 0)));
+    await p.getByText('Завершить', { exact:true }).click();
+    await p.getByText('Прогресс', { exact:true }).click();
+    await p.getByText(/Освоено · 0 из/).waitFor();
+    await p.getByText('Слабые темы', { exact:true }).waitFor();
     await p.setViewportSize({ width: 320, height: 780 });
-    await p.locator('[href="#settings"]').click();
+    await p.evaluate(() => go('settings'));
     await p.selectOption('[name=theme]', 'dark');
     await p.selectOption('[name=size]', 'extra');
+    await p.locator('#appearance summary').click();
     await p.selectOption('[name=motion]', 'off');
     await p.reload();
     await p.locator('html.dark[data-size=extra][data-motion=off]').waitFor();
+    await p.evaluate(() => go('offline'));
     await p.getByText('Атлас готов к работе офлайн').waitFor();
     await p.evaluate(() => document.fonts.ready);
     assert(await p.evaluate(() => document.fonts.check('16px Literata', 'Один')));
-    await p.locator('#nav a[href="#people"]').click();
-    await p.locator('[data-view=gallery]').click();
+    await p.evaluate(() => go('people','characters'));
+    await p.locator('[data-view]').waitFor();
+    if (await p.locator('[data-view=gallery]').count()) await p.locator('[data-view=gallery]').click();
     await p.reload();
     await p.locator('[data-layout=gallery] .entry').first().click();
+    await p.locator('.profile .portraitZoom').click();
     await p.locator('#viewer .stage .print').waitFor();
     await p.keyboard.press('ArrowRight');
-    assert.match(await p.locator('#counter').innerText(), /^2 \/ /);
+    assert.equal(await p.locator('#counter').innerText(), '');
     await p.locator('[data-plus]').click();
     assert.equal(await p.locator('[data-reset]').innerText(), '140%');
     await p.locator('#favorite button').click();
-    await p.locator('#openEntry').click();
-    await p.locator('.profile').waitFor();
+    await p.keyboard.press('Escape');
+    await p.locator('#viewer[open]').waitFor({state:'detached'});
     assert.equal(await p.locator('#root .star').getAttribute('aria-pressed'), 'true');
+    await p.evaluate(() => go('gallery','portraits'));
     await p.locator('#focusMode').click();
     assert(!(await p.locator('#nav').isVisible()));
     await p.keyboard.press('Escape');
@@ -317,43 +332,14 @@ const { chromium } = require('playwright'),
     assert(await p.locator('.mapFrame').evaluate((el) => Number(el.dataset.scale) > 1));
     await p.locator('.mapControls button').nth(1).click();
     await p.evaluate(() => go('tree', 'graph'));
-    await p.locator('#lineageSearch').fill('');
-    await p.locator('.familyRoot').first().waitFor();
-    await p.locator('.familyRoot').evaluateAll((roots) => roots.forEach((root) => (root.open = true)));
-    await p.waitForFunction(() =>
-      [...document.querySelectorAll('.familyRoot')].every((root) =>
-        root.querySelector('[data-layout=chart]'),
-      ),
-    );
-    await p.locator('[data-layout=chart]').evaluateAll((buttons) => buttons.forEach((b) => b.click()));
-    const charts = p.locator('.familyChart .openTree');
-    assert(await charts.count() > 0);
-    for (const button of await charts.all()) {
-      await button.evaluate(el => el.click());
-      await p.locator('[data-zoom=actual]').click();
-      const nodes = p.locator('.treeStage .node');
-      assert(await nodes.count() > 0);
-      const clipped = await nodes.evaluateAll((items) =>
-        items
-          .filter((node) => {
-            const box = node.getBoundingClientRect();
-            return [...node.querySelectorAll('b, small')].some((label) => {
-              const r = label.getBoundingClientRect();
-              return (
-                r.height < 14 ||
-                r.top < box.top ||
-                r.bottom > box.bottom ||
-                r.left < box.left ||
-                r.right > box.right
-              );
-            });
-          })
-          .map((node) => node.innerText),
-      );
-      assert.deepEqual(clipped, []);
-      await p.keyboard.press('Escape');
-      await p.locator('.treeViewer').waitFor({ state: 'detached' });
-    }
+    await p.locator('.gtFind input').fill('Роды');
+    assert(await p.locator('.gtFind [data-branch]').count() > 10);
+    await p.locator('.gtFind [data-branch=odin]').click();
+    await p.locator('[data-expand]').click();
+    assert(await p.locator('.gtMap aside [data-who]').count() > 5);
+    assert(await p.locator('.gtNode:not([hidden])').evaluateAll(nodes =>
+      nodes.every(el => el.offsetLeft > 0 && el.offsetTop > 0 &&
+        el.offsetLeft < el.parentElement.offsetWidth && el.offsetTop < el.parentElement.offsetHeight)));
     for (const page of [
       'home',
       'people',
@@ -369,10 +355,14 @@ const { chromium } = require('playwright'),
       assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), page);
     }
     await p.evaluate(() => go('tree', 'time'));
-    await p.locator('.eventGrid').waitFor();
-    await p.locator('[href="#events/timeline"]').click();
-    await p.locator('.timeline .scene').first().waitFor();
-    const scenes = await p.locator('.timeline .scene').evaluateAll(async elements => {
+    await p.waitForURL('**/#books');
+    await p.locator('.bk-cover[href="#books/g"]').click();
+    assert.equal(await p.locator('.bk-entry').count(), 18);
+    await p.locator('.bk-entry [href="#books/g32"]').click();
+    await p.locator('.bk-scenes .scene[href="#events/fishing"]').waitFor();
+    await p.evaluate(() => go('gallery','events'));
+    await p.locator('.atlasGrid .scene').first().waitFor();
+    const scenes = await p.locator('.atlasGrid .scene').evaluateAll(async elements => {
       const ids = new Set(elements.map(el => el.dataset.scene));
       const urls = new Set(elements.map(el => getComputedStyle(el.querySelector('.painting')).backgroundImage));
       for (const url of urls) {
@@ -382,8 +372,8 @@ const { chromium } = require('playwright'),
       }
       return ids.size;
     });
-    assert.equal(scenes, 19);
-    const pictures = await p.locator('.timeline .painting').evaluateAll(async (plates) => {
+    assert.equal(scenes, await p.evaluate(() => eventCatalog.length));
+    const pictures = await p.locator('.atlasGrid .painting').evaluateAll(async (plates) => {
       const urls = new Set(plates.map((el) => el.style.backgroundImage).filter((url) => url.includes('/scene-')));
       return Promise.all([...urls].map(async (url) => {
         const img = new Image();
@@ -394,13 +384,17 @@ const { chromium } = require('playwright'),
     });
     assert.equal(pictures.length, 10);
     for (const size of pictures) assert.deepEqual(size, [1440, 960]);
-    await p.locator('.scene[data-scene="12"]').first().click();
+    await p.goBack();
+    await p.locator('.bk-scenes .scene[href="#events/fishing"]').click();
+    await p.waitForURL('**/#events/fishing');
+    assert.equal(await p.locator('#viewer[open]').count(), 0);
+    await p.locator('.eventDetail .scene[data-image=fishing]').click();
     await p.locator('#viewer .painting').waitFor();
     assert.equal(await p.locator('#pictureTitle').innerText(), 'Тор и Мировой змей');
     await p.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log(
-      'Navigation, layouts, search, edition, strict filter, saved data, offline reload and daily review OK',
+      'Navigation, layouts, search, edition, strict filter, saved data, offline reload and adaptive review OK',
     );
   } finally {
     server.close();
@@ -431,10 +425,11 @@ async function testMenuSwitch(browser, url) {
   await clickWithMovement(more);
   await p.locator('#nav a[href="#more"][aria-current]').waitFor({ timeout: 2000 });
   await p.locator('#nav a[href="#tree"]').click();
-  const tab = p.locator('#root > .chips a[href="#tree/close"]');
+  await p.locator('.gtPort').waitFor({ timeout: 2000 });
+  const tab = p.locator('#nav a[href="#home"]');
   await clickWithMovement(tab);
-  await p.locator('#nearby').waitFor({ timeout: 2000 });
-  assert(await tab.evaluate(a => a.classList.contains('active')));
+  await p.locator('#query').waitFor({ timeout: 2000 });
+  assert.equal(await tab.getAttribute('aria-current'),'page');
   await p.close();
 }
 
@@ -453,19 +448,32 @@ async function testTouchMenu(browser, url) {
     ]) await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
   }
   const events = '#nav a[href="#events"]';
-  const branches = '#root > .chips a[href="#tree/branches"]';
+  const atlas = '#nav a[href="#home"]';
   await slide(events, 16, 0);
   await p.locator(events + '[aria-current]').waitFor({ timeout: 2000 });
   await p.locator('#nav a[href="#tree"]').tap();
-  await p.locator(branches).waitFor({ timeout: 2000 });
-  await slide(branches, 30, 0);
-  await slide(branches, 0, -50);
+  await p.locator('.gtPort').waitFor({ timeout: 2000 });
+  await slide(atlas, 30, 0);
+  await slide(atlas, 0, -50);
   await p.waitForTimeout(150);
   assert.equal(new URL(p.url()).hash, '#tree');
   await p.evaluate(() => window.scrollTo(0, 0));
-  await slide(branches, 16, 0);
-  await p.locator(branches + '.active').waitFor({ timeout: 2000 });
+  await slide(atlas, 16, 0);
+  await p.locator(atlas + '[aria-current]').waitFor({ timeout: 2000 });
   await p.close();
+}
+
+async function compareOnTree(p, first, second, layers = []) {
+  await p.evaluate(id => go('tree','path',id), first);
+  if (layers.length) {
+    await p.locator('.gtLayers summary').click();
+    await p.locator('.gtAll input').check();
+    await p.locator('.gtAll input').uncheck();
+    for (const kind of layers) await p.locator('.gtLegend [value=' + kind + ']').check();
+    await p.locator('.gtLayers summary').click();
+  }
+  await p.locator('.gtFind input').fill(await p.evaluate(id => nameOf(db[id]), second));
+  await p.locator('.gtFind [data-who=' + second + ']').click();
 }
 
 async function testPedigree(browser, url, errors) {
@@ -491,8 +499,13 @@ async function testPedigree(browser, url, errors) {
     S.read = [];
     go('tree', 'great');
   });
+  await p.locator('.gtWarning [data-confirm]').waitFor();
+  assert.equal(await p.locator('.gtNode').count(), 0);
+  await p.locator('.gtWarning [data-confirm]').tap();
   const map = p.locator('.gtPort');
   await map.waitFor();
+  const legend = p.locator('.gtLayers summary');
+  await legend.tap();
   const parentLayer = p.locator('.gtLegend label:has(input[value="parent"])');
   const lines = p.locator('.gtWorld > svg path');
   // Vertical paths have zero bounding width even when their stroke is visible.
@@ -510,8 +523,9 @@ async function testPedigree(browser, url, errors) {
   assert.equal(await visibleLines(), 0);
   await parentLayer.tap();
   assert(await allLayers.evaluate(box => box.indeterminate));
+  await legend.tap();
   await map.evaluate(el => el.scrollIntoView({block:'center'}));
-  assert.equal(await p.locator('.gtNode').count(), await p.evaluate(() =>
+  assert.equal(await p.locator('.gtNode:not([hidden])').count(), await p.evaluate(() =>
     DATA.filter(e => ['Боги','Великаны','Существа','Герои'].includes(e.kind)).length));
   const scale = () => p.locator('.gtWorld').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
   const startScale = await scale();
@@ -540,16 +554,19 @@ async function testPedigree(browser, url, errors) {
   await p.locator('.gtFind input').press('Enter');
   const personalLines = await visibleLines();
   assert(personalLines > 0 && personalLines < beforeToggle);
-  assert.equal(await p.locator('.gtNode[data-who=thor]').isVisible(), false);
+  assert.equal(await p.locator('.gtNode.dim[data-who=thor]').count(), 1);
   await p.locator('.gtZoom button').first().tap();
   assert.equal(await visibleLines(), personalLines);
   await p.getByRole('button', {name:'Вписать связи'}).tap();
+  await legend.tap();
   await allLayers.tap();
+  await legend.tap();
+  await p.waitForTimeout(350);
   assert(await visibleLines() > personalLines);
   assert.equal(await p.locator('.gtNode.chosen').getAttribute('data-who'), 'loki');
   const withinMap = await map.evaluate(el => {
     const r = el.getBoundingClientRect();
-    return [...el.querySelectorAll('.gtNode:not([hidden])')].every(node => {
+    return [...el.querySelectorAll('.gtNode:not([hidden], .dim)')].every(node => {
       const b = node.getBoundingClientRect();
       return b.left >= r.left && b.right <= r.right && b.top >= r.top && b.bottom <= r.bottom;
     });
@@ -559,181 +576,34 @@ async function testPedigree(browser, url, errors) {
   await p.locator('.gtMap aside [data-who=fenrir]').first().tap();
   assert.equal(await p.locator('.gtNode.chosen').getAttribute('data-who'), 'fenrir');
   await p.locator('.gtClose').tap();
-  assert.equal(await p.locator('.gtNode[hidden]').count(), 0);
+  assert.equal(await p.locator('.gtNode.dim').count(), 0);
   assert.equal(await p.evaluate(() => S.safe), 2);
   await p.evaluate(() => { S.safe = 0; });
-  const canvas = p.locator('.canvas').first();
-  async function bounds() {
-    await p.waitForFunction(() => {
-      const c = document.querySelector('.canvas'), r = c?.getBoundingClientRect();
-      if (!r?.width || document.documentElement.scrollWidth > innerWidth) return false;
-      return [...c.querySelectorAll('.diagram, .node')].every(el => {
-        const b = el.getBoundingClientRect();
-        return b.left >= r.left - 1 && b.right <= r.right + 1 &&
-          b.top >= r.top - 1 && b.bottom <= r.bottom + 1;
-      });
-    }, null, { timeout: 3000 });
+  for (const id of ['njord','odin']) {
+    await p.evaluate(id => go('tree','family',id), id);
+    await p.locator('.gtNode.chosen[data-who=' + id + ']').waitFor();
+    await map.evaluate(el => el.scrollIntoView({block:'center'}));
+    const box = await map.boundingBox();
+    const transform = () => p.locator('.gtWorld').evaluate(el => el.style.transform);
+    const before = await transform();
+    await swipe(180, box.y + 110, 75);
+    assert.notEqual(await transform(), before);
   }
-  for (const id of ['njord', 'odin']) {
-    await p.evaluate(id => go('tree', 'family', id), id);
-    await p.locator('.node.focus[data-person=' + id + ']').waitFor();
-    await bounds();
-    for (const dy of [-80, 80]) {
-      await canvas.evaluate(el => el.scrollIntoView({ block: 'center' }));
-      const box = await canvas.boundingBox(), before = await p.evaluate(() => scrollY);
-      await swipe(180, box.y + box.height / 2, dy);
-      assert((before - await p.evaluate(() => scrollY)) * Math.sign(dy) > 20, id);
-      assert(await canvas.evaluate(el => !el.scrollTop && !el.scrollLeft));
-    }
+  for (const scope of ['all','g','s']) {
+    await p.evaluate(scope => { Object.assign(S,{scope,safe:2,read:[]}); render(); }, scope);
+    assert.equal(await p.locator('.gtNode').count(),0);
+    await p.locator('.gtWarning [data-confirm]').click();
+    assert(await p.locator('.gtNode').evaluateAll(nodes => nodes.every(n =>
+      S.scope === 'all' || refs(db[n.dataset.who]).some(r => inBook(chap[r.id])))));
+    assert.equal(await p.locator('.gtMap aside a[href^="#person/"]').count(),0);
   }
-  const viewer = p.locator('.treeViewer'), stage = viewer.locator('.treeStage');
-  const actual = p.locator('[data-zoom=actual]'), fit = p.locator('[data-zoom=fit]');
-  const closed = () => viewer.waitFor({ state: 'detached' });
-  const transform = () => stage.locator('.diagram').evaluate(el => el.style.transform);
-  await p.emulateMedia({ reducedMotion: 'reduce' });
-  await p.locator('.openTree').click();
-  const scroll = await p.evaluate(() => scrollY);
-  assert(await viewer.locator('.treeMini').isHidden());
-  assert(await stage.locator('.focus b').isHidden());
-  await p.keyboard.press('+');
-  await actual.focus();
-  await p.keyboard.press('Enter');
-  assert(await stage.evaluate(el => {
-    const r = el.getBoundingClientRect(), hero = el.querySelector('.focus').getBoundingClientRect();
-    return hero.left >= r.left && hero.right <= r.right && hero.top >= r.top && hero.bottom <= r.bottom;
-  }));
-  assert.equal(await viewer.locator('output').innerText(), '100%');
-  assert(await viewer.locator('.treeMini').isVisible());
-  assert(await stage.locator('.focus small').isVisible());
-  const before = await transform();
-  await swipe(180, 370, -100);
-  assert.notEqual(await transform(), before);
-  assert.equal(await p.evaluate(() => scrollY), scroll);
-  await gesture([[[95, 360], [205, 360]], [[70, 360], [230, 360]], [[40, 360], [260, 360]]]);
-  assert.equal(await viewer.locator('output').innerText(), '200%');
-  await fit.click();
-  assert(await viewer.locator('.treeMini').isHidden());
-  await actual.click();
-  await p.locator('[data-zoom=minus]').click();
-  assert(await stage.locator('.focus b').isVisible());
-  assert(await stage.locator('.focus small').isHidden());
-  await p.locator('[data-zoom=plus]').click();
-  assert.equal(await viewer.locator('output').innerText(), '100%');
-  await p.keyboard.press('Escape');
-  await closed();
-  assert(await p.locator('.openTree').evaluate(el => document.activeElement === el));
-  assert.equal(await p.evaluate(() => scrollY), scroll);
-  await canvas.locator('.focus').tap();
-  assert.equal(await viewer.locator('output').innerText(), '100%');
-  await p.goBack();
-  await closed();
-  await canvas.tap({ position: { x: 4, y: 4 } });
-  await p.setViewportSize({ width: 780, height: 390 });
-  await p.waitForFunction(() => {
-    const r = document.querySelector('.treeStage').getBoundingClientRect();
-    const d = document.querySelector('.treeStage .diagram').getBoundingClientRect();
-    return d.top >= r.top - 1 && d.bottom <= r.bottom + 1 && d.left >= r.left - 1 && d.right <= r.right + 1;
-  });
-  await viewer.getByText('Закрыть').click();
-  await closed();
-
-  await bounds();
-  await p.setViewportSize({ width: 390, height: 780 });
-  await bounds();
-  await canvas.locator('[data-person=bor]').tap();
-  await stage.locator('[data-person=bor]').tap();
-  await p.waitForURL('**/#tree/family/bor');
-  await p.goBack();
-  await viewer.waitFor();
-  await p.keyboard.press('Escape');
-  await closed();
-  let lastView;
-  for (const route of ['person/odin/family', 'tree/branches/odin']) {
-    await p.evaluate(route => go(...route.split('/')), route);
-    await p.waitForURL('**/#' + route);
-    await p.locator('[data-dir=down]').click();
-    await bounds();
-    await p.locator('.openTree').click();
-    await actual.click();
-    await swipe(180, 370, -70);
-    const view = lastView = await transform();
-    await stage.locator('.focus').tap();
-    await p.waitForURL('**/#person/odin');
-    await p.locator('#back').click();
-    await viewer.waitFor();
-    assert.equal(await transform(), view);
-    assert.equal(await p.locator('[data-dir=down]').getAttribute('aria-pressed'), 'true');
-    await p.goBack();
-    await closed();
-    await bounds();
-  }
-  await p.locator('#nav [href="#events"]').click();
-  await p.locator('#nav [href="#people"]').click();
-  await p.locator('#nav [href="#tree"]').click();
-  await p.waitForURL('**/#tree/branches/odin');
-  assert.equal(await p.locator('[data-dir=down]').getAttribute('aria-pressed'), 'true');
-  await p.locator('.openTree').click();
-  assert.equal(await viewer.locator('output').innerText(), '100%');
-  assert.equal(await transform(), lastView);
-  await p.keyboard.press('Escape');
-  await closed();
-  await p.evaluate(() => go('tree','graph'));
-  const family = p.locator('.familyRoot').first();
-  await family.locator('summary').first().click();
-  await family.locator('[data-expand]').click();
-  const count = await family.locator('.familyFold[open]').count();
-  assert(count > 1);
-  await family.locator('[data-layout=chart]').click();
-  await bounds();
-  await family.locator('.openTree').click();
-  await actual.click();
-  await stage.locator('.focus').tap();
-  await p.locator('#back').click();
-  await viewer.waitFor();
-  await p.goBack();
-  await closed();
-  assert.equal(await family.locator('.familyFold[open]').count(), count);
-  assert(await family.locator('.familyChart').isVisible());
-  await family.locator('[data-layout=list]').click();
-  assert(await family.locator('.familyList').isVisible());
-  await p.evaluate(() => go('tree', 'family', 'odin'));
-  await p.locator('#from').waitFor();
-  const checks = await p.evaluate(() => {
-    const results = [];
-    for (const scope of ['all', 'g', 's']) {
-      const partial = CHAPTERS.filter(c => scope === 'all' || c.book === scope).slice(0, 10).map(c => c.id);
-      for (const [safe, read] of [[0, []], [1, []], [1, partial], [2, []], [2, partial]]) {
-        Object.assign(S, { scope, safe, read });
-        render();
-        const index = kinship();
-        const nodes = [...document.querySelectorAll('.node')];
-        if (safe === 2 && !read.length && (nodes.length || document.querySelector('.openTree'))) results.push('empty');
-        for (const n of nodes) {
-          const person = db[n.dataset.person];
-          if (!eligible(person)) results.push(person.id);
-          if (safe === 2 && !n.querySelector('small').textContent.startsWith(person.kind)) results.push(person.id);
-        }
-        for (const edge of document.querySelectorAll('[data-child]')) {
-          const { child, parent } = edge.dataset;
-          if (!index.records.get(child)?.some(([label, i]) => label === 'Родитель' && i === parent))
-            results.push(child);
-        }
-      }
-    }
-    return results;
-  });
-  assert.deepEqual(checks, []);
-  await p.evaluate(() => { Object.assign(S, {safe: 0, scope: 'all'}); render(); });
-  await p.locator('.openTree').click();
-  await actual.click();
-  await stage.locator('.focus').click();
-  await p.locator('#back').waitFor();
+  await p.evaluate(() => { Object.assign(S,{safe:0,scope:'all'}); render(); });
+  await p.locator('.gtMap aside a[href="#person/odin"]').click();
   await p.evaluate(() => { S.safe = 2; S.read = []; render(); });
-  assert.equal(await p.locator('.profile').count(), 0);
   await p.goBack();
-  await p.waitForURL('**/#tree/family/odin');
-  await p.locator('#view').waitFor();
-  assert.equal(await p.locator('.node,.treeViewer,.openTree').count(), 0);
+  await p.waitForURL('**/#tree/great/odin');
+  await p.locator('.gtWarning').waitFor();
+  assert.equal(await p.locator('.gtNode').count(), 0);
   await p.close();
 }
 
@@ -747,15 +617,19 @@ async function testInterface(browser, url, errors) {
   };
   const more = async key => {
     await nav('more');
+    if (new URL(p.url()).hash === '#' + key) return;
+    if (new URL(p.url()).hash !== '#more') await nav('more');
     await p.locator('#root [href="#' + key + '"]').click();
     await p.waitForFunction(k => document.documentElement.dataset.page === k, key);
   };
   await p.goto(url);
   await p.locator('#openAtlas').click();
-  assert.deepEqual(await p.locator('#nav a').allTextContents(), ['Главная', 'Справочник', 'Древо', 'События', 'Ещё']);
+  assert.deepEqual(await p.locator('#nav a').allTextContents(), ['Атлас', 'Древо', 'События', 'Ещё']);
+  const daily = await p.locator('a.feature').getAttribute('href');
   await p.locator('.feature .scene').click();
-  assert.equal(await p.locator('#pictureTitle').innerText(), await p.locator('figcaption').innerText());
-  await p.keyboard.press('Escape');
+  await p.waitForURL('**/' + daily);
+  await p.goBack();
+  await p.locator('a.feature').waitFor();
   const progress = await p.evaluate(() => {
     const record = { stage: 4, hits: 3, tries: 4, due: 1, history: [[1, 2, false]] };
     S.study.cards = { 'h.odin': record, 'b.odin': record };
@@ -765,16 +639,18 @@ async function testInterface(browser, url, errors) {
   });
   await p.reload();
   await p.locator('.feature').waitFor();
-  assert(!(await p.locator('main').innerText()).includes(progress[0].rank));
-  await nav('tree');
+  assert(!('rank' in progress[0] || 'streak' in progress[0]));
+  assert.doesNotMatch(await p.locator('main').innerText(), /Серия дней|Тренировка дня/);
+  await p.locator('.atlasTiles [href="#people/worlds"]').click();
   await p.locator('[href="#tree/worlds"]').click();
   await p.locator('.mapFrame').waitFor();
   assert.equal(await p.locator('progress, .discovered').count(), 0);
   await p.locator('.mapControls button').last().click();
   await nav('events');
-  await nav('tree');
+  await nav('home');
   assert(await p.locator('.mapFrame').evaluate(el => Number(el.dataset.scale) > 1));
-  await nav('people');
+  await nav('home');
+  await p.locator('.atlasTiles [href="#people/characters"]').click();
   await p.locator('[data-view=list]').click();
   await p.locator('[data-kind="Боги"]').click();
   const search = p.locator('#query');
@@ -786,34 +662,32 @@ async function testInterface(browser, url, errors) {
   await p.locator('.profile').waitFor();
   assert.equal(await p.locator('.turn, .learned, .masteryLabel').count(), 0);
   assert.deepEqual(await p.evaluate(() => [studyStats(), S.study]), progress);
-  assert.equal(await p.locator('.profile [href$="/family"]').count(), 1);
-  await p.locator('#back').click();
+  assert.equal(await p.locator('.profile [href="#tree/great/odin"]').count(), 1);
+  await p.locator('#pageBack').click();
   assert.equal(await search.inputValue(), 'Один');
   assert(await p.locator('.entry').evaluate(a => document.activeElement === a));
   await search.fill('р');
   const ids = await p.locator('.entry').evaluateAll(rows => rows.map(a => a.hash));
   assert(ids.length > 2);
   await p.locator('.entry').first().click();
-  await p.locator('.profile [href$="/links"]').click();
-  await p.locator('.profile [href$="/links"].active').waitFor();
+  await p.locator('.profile .portraitZoom').waitFor();
   const session = await p.context().newCDPSession(p);
   const box = await p.locator('.portraitZoom').boundingBox();
-  for (const [type, x] of [['touchStart', 235], ['touchMove', 130], ['touchEnd', 0]])
+  for (const [type, x] of [['touchStart', box.x+box.width-10], ['touchMove', box.x+5], ['touchEnd', 0]])
     await session.send('Input.dispatchTouchEvent', {
       type, touchPoints: x ? [{ x, y: box.y + 40 }] : [],
     });
-  await p.waitForURL('**/' + ids[1]);
+  assert.equal(new URL(p.url()).hash,ids[0]);
   await p.locator('.portraitZoom').click();
-  assert.equal(await p.locator('#counter').innerText(), '2 / ' + ids.length);
+  assert.equal(await p.locator('#counter').innerText(), '');
   await p.keyboard.press('Escape');
-  await p.locator('#scope').selectOption('s');
-  assert(await p.evaluate(() => {
-    const available = history.state.selection.filter(id => eligible(db[id]));
-    return !$('.profile') || $('.turn span').textContent.endsWith('/ ' + available.length);
-  }));
-  await p.locator('#scope').selectOption('all');
+  await p.locator('#viewer[open]').waitFor({state:'detached'});
+  await p.evaluate(() => {setScope('s'); return render();});
+  assert.equal(await p.locator('.turn').count(),0);
+  await p.evaluate(() => {setScope('all'); return render();});
+  await p.locator('#pageBack').click();
   await nav('events');
-  await nav('people');
+  await nav('home');
   assert.equal(await search.inputValue(), 'р');
   assert.equal(await p.locator('[data-kind].active').innerText(), 'Боги');
   assert.equal(await p.locator('#results').getAttribute('data-layout'), 'list');
@@ -832,7 +706,8 @@ async function testInterface(browser, url, errors) {
   await more('facts');
   assert.equal(await p.locator('#topic').inputValue(), 'g16');
   await more('books');
-  const chapter = p.locator('[data-book-action="open:s35"]');
+  await p.locator('.bk-cover[href="#books/s"]').click();
+  const chapter = p.locator('.bk-entry a[href="#books/s35"]');
   await chapter.evaluate(b => b.scrollIntoView({ block: 'center' }));
   const y = await p.evaluate(() => scrollY);
   await chapter.click();
@@ -850,11 +725,10 @@ async function testInterface(browser, url, errors) {
   for (const tab of ['stories', 'refs']) {
     await p.evaluate(tab => go('person', 'odin', tab), tab);
     await p.waitForURL('**/#person/odin/' + tab);
-    await p.locator('.profile article p').first().waitFor();
-    assert.equal(await p.locator('.profile .active').innerText(), 'В книгах');
-    assert(await p.locator('.profile article a[href^="#books/"].chip').count());
+    await p.locator(tab === 'stories' ? '#articleStories a' : '#articleSources[open] .chip').first().waitFor();
+    assert(await p.locator('#articleSources a[href^="#books/"].chip').count());
   }
-  await p.locator('.profile article a.chip').first().click();
+  await p.locator('#articleSources a.chip').first().click();
   await p.locator('.bk-import').waitFor();
   assert.equal(await p.locator('.bk-focus').count(), 0);
   const failures = await p.evaluate(() => {
@@ -865,9 +739,14 @@ async function testInterface(browser, url, errors) {
       const scenes = [...root.querySelectorAll('.scene')];
       const available = CHAPTERS.filter(visible);
       if (scenes.length !== Number(available.some(c => visuals.scene(c)))) bad.push('home');
-      if (safe && scenes.some(b => b.dataset.scene !== '4')) bad.push('scene');
-      events('timeline');
-      if ([...root.querySelectorAll('.timeline a[href^="#books/"]')].some(a => !visible(chap[a.hash.split('/')[1]]))) bad.push('events');
+      for (const b of scenes) {
+        const id = b.closest('a')?.hash.split('/')[1];
+        const picture = eventCatalog.find(e => e.id === id);
+        if (!picture?.versions.some(v => available.some(c => c.id === v.chapter)) ||
+            b.closest('a').querySelector('b').textContent !== availableEvent(picture).title) bad.push('scene');
+      }
+      drawStories();
+      if (root.querySelectorAll('.storyCard').length !== availableStories().length) bad.push('events');
       person('odin', 'refs');
       if ([...root.querySelectorAll('article .chip')].some(a => !visible(chap[a.hash.split('/')[1]]))) bad.push('refs');
     }
@@ -887,9 +766,17 @@ async function testDiscovery(browser, url, errors, shots) {
   const route = async hash => {
     await p.evaluate(hash => go(...hash.split('/')), hash);
     await p.waitForURL('**/#' + hash);
-    await p.waitForFunction(hash => root.dataset.route === '#' + hash, hash);
+    await p.waitForFunction(hash => root.dataset.route === atlasNav.canonical(hash), hash);
   };
-  await p.locator('.feature .star').click();
+  const daily = await p.locator('a.feature').getAttribute('href');
+  await p.locator('a.feature').click();
+  await p.waitForURL('**/' + daily);
+  await p.locator('.eventDetail [data-event="'+daily.split('/')[1]+'"]').click();
+  await p.locator('#viewer [data-list="sceneStars"]').click();
+  await p.keyboard.press('Escape');
+  await p.locator('#viewer[open]').waitFor({state:'hidden'});
+  await p.goBack();
+  await p.locator('a.feature').waitFor();
   await p.context().setOffline(true);
   await p.reload();
   await p.keyboard.press('/');
@@ -937,47 +824,38 @@ async function testDiscovery(browser, url, errors, shots) {
   assert.equal(await p.locator('#sheet').evaluate(el => el.scrollTop), position);
   await p.keyboard.press('Escape');
   await p.locator('#sheet').waitFor({state:'detached'});
-  await p.locator('#query').fill('Тор');
-  const facts = p.locator('#results .searchGroup').filter({ hasText: 'Факты' });
+  await p.locator('#query').click();
+  await input.fill('Тор');
+  const facts = p.locator('#sheet .searchGroup').filter({ hasText: 'Факты' });
   await facts.locator('button').click();
   await facts.locator('.bk-link').nth(7).click();
   await p.locator('.bk-import').waitFor();
   await p.goBack();
   await facts.locator('.bk-link').nth(7).waitFor();
   assert(await facts.locator('.bk-link').nth(7).evaluate(el => document.activeElement === el));
-  await route('tree/close/odin');
-  assert.equal(await p.locator('#nearby [data-role="Супруги"]').count(), 2);
-  assert.equal(await p.locator('.layers input:checked').count(), 1);
-  await p.locator('.layers [value=foes]').check();
-  await p.locator('#nearby [data-person=fenrir]').waitFor();
-  await p.screenshot({ path: shots + '/near.png' });
-  await p.locator('#nearby [data-person=thor]').press('Enter');
-  await p.locator('#nearby .focus[data-person=thor]').waitFor();
-  assert(await p.locator('.layers [value=foes]').isChecked());
-  await p.locator('#from').selectOption('loki');
-  await p.locator('#nearby .focus[data-person=loki]').waitFor();
-  assert.equal(await p.locator('#nearby [data-role="Супруги"]').count(), 4);
-  await route('tree/path');
-  await p.locator('#from').selectOption('thor');
-  await p.locator('#to').selectOption('baldr');
-  await p.locator('.comparison a[href="#person/odin"]').first().waitFor();
-  assert(await p.locator('.step a[href^="#books/"]').count());
-  await p.locator('#to').selectOption('mjolnir');
-  assert((await p.locator('#drawing').innerText()).includes('не найдена'));
-  await p.locator('.layers [value=objects]').check();
-  assert.equal(await p.locator('.step').count(), 1);
-  await p.locator('.layers [value=kin]').uncheck();
-  await p.locator('.layers [value=objects]').uncheck();
-  await p.locator('.layers [value=allies]').check();
-  await p.locator('#from').selectOption('hrungnir');
-  await p.locator('#to').selectOption('mokkurkalfi');
-  assert.equal(await p.locator('.step a[href="#books/s15/28"]').count(), 1);
-  await p.locator('.layers [value=places]').check();
-  await p.locator('#from').selectOption('thor');
-  await p.locator('#to').selectOption('asgard');
-  assert.equal(await p.locator('.step').count(), 1);
+  await p.evaluate(() => go('tree','close','odin'));
+  await p.waitForURL('**/#tree/great/odin');
+  await p.locator('.gtNode.chosen[data-who=odin]').waitFor();
+  assert.equal(await p.locator('.gtLegend input[value]:checked').count(), 3);
+  await p.locator('.gtLayers summary').click();
+  await p.locator('.gtLegend [value=foes]').check();
+  await p.locator('.gtLayers summary').click();
+  await p.locator('.gtMap aside [data-who=fenrir]').first().waitFor();
+  await p.screenshot({path: shots + '/near.png'});
+  await p.locator('.gtMap aside [data-who=thor]').first().press('Enter');
+  await p.locator('.gtNode.chosen[data-who=thor]').waitFor();
+  assert(await p.locator('.gtLegend [value=foes]').isChecked());
+  await compareOnTree(p,'thor','baldr');
+  assert(await p.locator('.gtMap aside details [data-who=odin]').count());
+  assert(await p.locator('.gtPath a[href^="#books/"]').count());
+  await compareOnTree(p,'thor','mjolnir',['objects']);
+  assert.equal(await p.locator('.gtPath li').count(), 1);
+  await compareOnTree(p,'hrungnir','mokkurkalfi',['allies']);
+  assert.equal(await p.locator('.gtPath a[href="#books/s15/28"]').count(), 1);
+  await compareOnTree(p,'thor','asgard',['places']);
+  assert.equal(await p.locator('.gtPath li').count(), 1);
   await route('person/loki/links');
-  const child = p.locator('.relGroup [href="#person/fenrir"]').first();
+  const child = p.locator('#articleRelations [href="#person/fenrir"]').first();
   await child.focus();
   await child.click();
   const top = await p.evaluate(() => scrollY);
@@ -992,7 +870,10 @@ async function testDiscovery(browser, url, errors, shots) {
   await p.locator('#sheet').waitFor({state:'detached'});
   await child.click();
   await p.locator('#sheet .primary').click();
-  await p.locator('#back').click();
+  await p.locator('#pageBack').click();
+  await p.locator('#sheet .primary').waitFor();
+  await p.keyboard.press('Escape');
+  await p.locator('#sheet').waitFor({state:'detached'});
   await child.waitFor();
   assert(await child.evaluate(el => document.activeElement === el));
   await route('tree/worlds/asgard');
@@ -1004,6 +885,7 @@ async function testDiscovery(browser, url, errors, shots) {
   await route('saved/history');
   assert(await p.locator('#root a[href="#tree/worlds/asgard"]').count());
   const before = await p.evaluate(() => JSON.stringify([S.read,S.study,S.stars,S.bookmarks,S.sceneStars,S.positions]));
+  p.once('dialog', d => d.accept());
   await p.locator('#clearTrail').click();
   assert(await p.evaluate(() => !S.trail.length && !S.recent.length));
   assert.equal(await p.evaluate(() => JSON.stringify([S.read,S.study,S.stars,S.bookmarks,S.sceneStars,S.positions])), before);
@@ -1023,9 +905,8 @@ async function testDiscovery(browser, url, errors, shots) {
   assert.deepEqual(bad, []);
   await p.evaluate(() => {Object.assign(S,{scope:'g',safe:2,read:['g16']});save();});
   await route('tree/path/fenrir');
-  await p.locator('#to').selectOption('loki');
-  assert.equal(await p.locator('.step').count(), 0);
-  assert.equal(await p.locator('.comparison a[href="#person/angrboda"]').count(), 0);
+  await p.locator('.gtWarning').waitFor();
+  assert.equal(await p.locator('.gtNode, .gtPath').count(), 0);
   await p.locator('#discover').click();
   assert.equal(await p.locator('[data-clue]').filter({hasText:'волк сын Локи'}).count(), 0);
   await input.fill('волк сын Локи');
@@ -1034,7 +915,7 @@ async function testDiscovery(browser, url, errors, shots) {
   await p.locator('#sheet').waitFor({state:'detached'});
   await p.evaluate(() => {Object.assign(S,{scope:'s',safe:2,read:['s8']});save();});
   await route('person/fenrir/links');
-  await p.locator('.relGroup [href="#person/loki"]').first().click();
+  await p.locator('#articleRelations [href="#person/loki"]').first().click();
   assert(await p.evaluate(() => !$('#sheet').innerText.includes(db.loki.desc)));
   await p.locator('#sheet button').click();
   await p.locator('#sheet').waitFor({state:'detached'});
@@ -1043,8 +924,10 @@ async function testDiscovery(browser, url, errors, shots) {
   await p.keyboard.press('Escape');
   await p.locator('#sheet').waitFor({state:'detached'});
   await p.evaluate(() => {Object.assign(S,{scope:'all',safe:0,theme:'dark'});save();paint();});
-  await route('facts/pairs');
-  assert.equal(await p.locator('.pair').count(), 24);
+  await route('people/pairs');
+  assert.equal(await p.locator('#results .entry').count(),await p.evaluate(() =>
+    new Set(PAIRS.flatMap(([a,b]) => [a,b])).size));
+  await route('more'); // Catalogues use local search. Test the global overlay on a screen without a field.
   for (const [width,height] of [[390,830],[780,390],[1100,850]]) {
     await p.setViewportSize({width,height});
     await p.evaluate(() => { document.documentElement.dataset.size='extra'; document.documentElement.dataset.motion='off'; });
@@ -1056,12 +939,16 @@ async function testDiscovery(browser, url, errors, shots) {
   }
   const files = fs.readdirSync('.').filter(path => path.endsWith('.epub'));
   if (!process.env.YGG_URL && files.length === 2) {
-    await route('books');
-    await p.locator('.bk-import input').setInputFiles(files);
-    await p.locator('.bk [role=status]').filter({hasText:'Светланов'}).waitFor();
+    for (const id of ['s','g']) {
+      await route('books/' + id);
+      await p.locator('.bk-import input').setInputFiles(files.find(f => (/Svetlanov/i.test(f) ? 's' : 'g') === id));
+      await p.locator('.bk-notice').filter({hasText:'Книга подключена'}).waitFor({timeout:20000});
+    }
     await route('events/farewell');
-    await p.locator('.eventVersion [href="#books/g33/83"]').click();
-    await p.locator('.bk-focus small').filter({hasText:'§ 83'}).waitFor();
+    await p.locator('.storySources summary').click();
+    await p.locator('.storySources [href="#books/g33/83"]').click();
+    await p.waitForURL('**/#books/g33/83');
+    await p.locator('.bk-focus').waitFor();
     await route('books');
     await p.locator('#discover').click();
     await input.fill('Мьёлльнир');
@@ -1071,11 +958,14 @@ async function testDiscovery(browser, url, errors, shots) {
     const who = p.locator('[data-book-action^="person:"]').first();
     await who.click();
     await p.locator('#sheet .primary').click();
-    await p.locator('#back').click();
+    await p.locator('#pageBack').click();
     await p.waitForURL(origin);
+    await p.locator('#sheet[open]').waitFor();
+    await p.keyboard.press('Escape');
+    await p.locator('#sheet').waitFor({state:'detached'});
     await p.locator('.bk-focus').waitFor();
     assert(await who.evaluate(el => document.activeElement === el));
-    assert(await p.evaluate(() => validCollections(S) && S.trail.some(x => x.startsWith('books/'))));
+    assert(await p.evaluate(() => profile.restore({ yggtree: 1, data: S }).trail.some(x => x.startsWith('books/'))));
   }
   await p.close();
   console.log('Discovery, source filters, previews, layers, collections and local history OK');
@@ -1090,40 +980,45 @@ async function testEvents(browser, url, errors, shots) {
   await p.waitForFunction(() => navigator.serviceWorker.controller);
   const route = async hash => {
     await p.evaluate(hash => go(...hash.split('/')), hash);
-    await p.waitForFunction(hash => root.dataset.route === '#' + hash,hash);
+    await p.waitForFunction(hash => root.dataset.route === atlasNav.canonical(hash),hash);
   };
   const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
     (!$('#viewer').open || $('#viewer').scrollWidth <= $('#viewer').clientWidth));
   await route('events');
   await p.context().setOffline(true);
   await p.reload();
-  await p.locator('.eventGrid').waitFor();
-  assert.equal(await p.locator('.eventGrid figure').count(),19);
+  await p.locator('.storyFeed').waitFor();
+  assert.equal(await p.locator('.storyCard').count(),96);
   await p.screenshot({path:shots+'/events.png'});
-  const ids = await p.locator('.eventGrid figure a').evaluateAll(nodes => nodes.map(a => a.hash.slice(1)));
+  const ids = await p.locator('.storyCard.painted').evaluateAll(nodes => nodes.map(a => a.hash.slice(1)));
   for (const hash of ids) {
     await route(hash);
     assert(await fits(),hash);
-    assert(await p.locator('.eventDetail .eventVersion').count(),hash);
-    await p.locator('.eventDetail .scene').click();
-    assert.equal(await p.locator('#pictureTitle').innerText(),await p.locator('h1').innerText());
+    assert(await p.locator('.storySources h3').count(),hash);
+    const picture = p.locator('.eventDetail .scene').first();
+    const label = await picture.getAttribute('aria-label');
+    await picture.click();
+    assert.equal('Увеличить · '+await p.locator('#pictureTitle').innerText(),label);
     if (hash === 'events/creation') assert.equal(await p.locator('[data-identify]').count(),0);
     await p.keyboard.press('Escape');
   }
   await route('events');
-  const fishing = p.locator('.eventGrid [href="#events/fishing"]');
+  const fishing = p.locator('.storyFeed [href="#events/fishing/ox-bait"]');
   await fishing.evaluate(a => { a.scrollIntoView({block:'center'}); a.focus(); });
   const position = await p.evaluate(() => scrollY);
   await fishing.press('Enter');
   await p.locator('.eventDetail').waitFor();
-  await p.locator('#back').click();
+  await p.locator('#pageBack').click();
   await fishing.waitFor();
   assert(await fishing.evaluate((el,y) => document.activeElement === el && Math.abs(scrollY-y)<3,position));
-  await p.locator('[href="#events/theme/journeys"]').click();
-  await p.locator('.eventThemes .active[href="#events/theme/journeys"]').waitFor();
-  assert.equal(await p.locator('.eventGrid figure').count(),4);
+  await p.click('#storyFilters');
+  await p.selectOption('[name=theme]','journeys');
+  await p.click('.storyFilters [type=submit]');
+  await p.waitForURL('**/#events/theme/journeys');
+  assert.equal(await p.locator('.storyCard').count(),await p.evaluate(() => availableStories().filter(e => e.theme === 'journeys').length));
   await fishing.click();
-  await p.locator('.eventDetail .scene').click();
+  await p.locator('.storySeries [aria-label="Следующая сцена"]').click();
+  await p.locator('.eventDetail [data-event=fishing]').click();
   const identify = p.locator('[data-identify]');
   await identify.click();
   const mark = p.locator('.mark[aria-label="Тор"]');
@@ -1176,40 +1071,51 @@ async function testEvents(browser, url, errors, shots) {
     });
   }
   await p.locator('[data-list=eventStars]').click();
-  await p.locator('[data-list=sceneStars]').click();
-  await p.locator('[href="#books/g33/83"]').click();
+  await p.locator('.eventDetail .scene').click();
+  await p.locator('#viewer [data-list=sceneStars]').click();
+  await p.keyboard.press('Escape');
+  await p.locator('.storySources summary').click();
+  await p.locator('.storySources [href="#books/g33/83"]').click();
   await p.locator('.bk-import').waitFor();
   await route('books/g33');
-  await p.locator('.eventLink a').click();
+  await p.locator('.eventLink [href="#events/farewell"]').first().click();
+  await p.locator('.storySources summary').click();
   await p.locator('[href="#facts/g33-6"]').click();
-  await p.locator('.eventLink a').click();
-  await p.locator('[href="#study/g33"]').click();
-  await p.waitForURL('**/#study/g33');
+  await p.locator('.eventLink [href="#events/farewell"]').first().click();
+  assert.equal(await p.locator('.eventDetail [href^="#study"]').count(),0);
   await route('events/sword');
-  await p.locator('.eventVersion [href="#events/ragnarok"]').click();
-  await p.locator('.eventVersion [href="#events/sword"]').waitFor();
-  await route('tree/path');
-  await p.locator('#from').selectOption('odin');
-  await p.locator('#to').selectOption('baldr');
-  await p.locator('.layers [value=events]').check();
-  await p.locator('.layers [value=kin]').uncheck();
-  await p.locator('.step [href="#books/g33/83"]').waitFor();
-  await p.locator('#drawing [href="#events/farewell"]').click();
+  await p.locator('.eventDetail [href="#events/ragnarok"]').first().click();
+  await p.locator('.eventDetail [href="#events/sword"]').waitFor();
+  await compareOnTree(p,'odin','baldr',['events']);
+  await p.locator('.gtPath summary').first().click();
+  await p.locator('.gtPath [href="#books/g33/83"]').first().waitFor();
+  const common = p.locator('.gtMap aside details:has([href="#events/farewell"])');
+  await common.locator('summary').click();
+  await common.locator('[href="#events/farewell"]').click();
   await p.locator('.eventDetail').waitFor();
-  await route('events');
+  await route('gallery/events');
   await p.locator('[data-image=baldr]').click();
   await p.locator('#viewer [href="#events/farewell"]').click();
-  await p.locator('#back').click();
-  await p.locator('.eventGrid').waitFor();
+  await p.locator('#pageBack').click();
+  await p.locator('#viewer[open]').waitFor();
+  await p.keyboard.press('Escape');
+  await p.locator('#viewer[open]').waitFor({state:'hidden'});
+  await p.locator('.atlasGrid').waitFor();
   assert(await p.evaluate(() => document.activeElement.dataset.image === 'baldr'));
   await p.locator('#discover').click();
   await p.locator('#sheet input').fill('Прощание с Бальдром');
   await p.locator('#sheet [href="#events/farewell"]').click();
   await p.locator('.eventDetail').waitFor();
-  await p.locator('#scope').selectOption('s');
-  assert.equal(await p.locator('.eventVersion').count(),1);
+  await p.locator('#discover').click();
+  await p.locator('#sheet select').selectOption('s');
+  await p.keyboard.press('Escape');
+  await p.locator('#sheet').waitFor({state:'detached'});
+  assert.equal(await p.locator('.storySources h3').count(),1);
   assert.equal(await p.locator('[href^="#books/g33"]').count(),0);
-  await p.locator('#scope').selectOption('all');
+  await p.locator('#discover').click();
+  await p.locator('#sheet select').selectOption('all');
+  await p.keyboard.press('Escape');
+  await p.locator('#sheet').waitFor({state:'detached'});
   for (const chapter of ['s19','g33']) {
     await p.evaluate(id => { Object.assign(S,{safe:2,read:[id]}); return render(); }, chapter);
     await p.locator('.eventDetail .scene').click();
@@ -1227,15 +1133,15 @@ async function testEvents(browser, url, errors, shots) {
         Object.assign(S,{scope,safe,read});
         const g = visible(chap.g33), s = visible(chap.s19), any = g || s;
         const check = (ok,key) => { if (!ok) bad.push([scope,safe,read,key]); };
-        events();
-        check(!!$('.eventGrid [data-image=baldr]') === any,'gallery');
-        check(!!$('.eventGrid [href="#events/wisdom"]') === visible(chap.g11),'solo');
+        drawStories();
+        check(!!$('.storyCard[href="#events/farewell"]') === any,'gallery');
+        check(!!$('.storyFeed [href="#events/wisdom"]') === (visible(chap.g11) || visible(chap.s7)),'solo');
         if (safe && read.includes('s6')) check(!root.textContent.includes('источника Урд'),'norns');
-        events('farewell');
-        check(root.querySelectorAll('.eventVersion').length === Number(g)+Number(s),'accounts');
+        drawStories('farewell');
+        check(root.querySelectorAll('.storySources h3').length === Number(g)+Number(s),'accounts');
         check(!!$('.eventDetail [data-image=baldr]') === any,'image');
-        check(root.textContent.includes('дротик') === g,'g33');
-        check(root.textContent.includes('Стрела Хода') === s,'s19');
+        check(!!$('.storySources [href="#books/g33"]') === g,'g33');
+        check(!!$('.storySources [href="#books/s19"]') === s,'s19');
         check(!!$('.eventDetail [href="#events/net"]') === (s && visible(chap.s21)),'neighbor');
         check(!!sharedEvents('odin','baldr').length === any,'shared');
         for (const tab of ['events','art','history']) {
@@ -1266,7 +1172,7 @@ async function testAtlas(browser,url,errors,shots) {
   await p.waitForFunction(() => navigator.serviceWorker.controller);
   const route = async hash => {
     await p.evaluate(hash => go(...hash.split('/')), hash);
-    await p.waitForFunction(hash => root.dataset.route === '#' + hash,hash);
+    await p.waitForFunction(hash => root.dataset.route === atlasNav.canonical(hash),hash);
   };
   const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
     (!$('#viewer').open || $('#viewer').scrollWidth <= $('#viewer').clientWidth));
@@ -1280,11 +1186,12 @@ async function testAtlas(browser,url,errors,shots) {
     }
     return ids.length;
   });
-  assert.equal(artFiles,65);
-  await route('more');
+  assert(artFiles >= 80);
+  await route('home');
   await p.locator('#root [href="#gallery"]').tap();
-  await p.locator('.atlasGrid .scene').last().click();
+  await p.locator('.atlasGrid .scene[data-image=anvil]').click();
   await p.waitForFunction(() => $('.stage .painting').style.backgroundImage.includes('original-v1-anvil'));
+  await p.locator('#viewer .star').click();
   await p.keyboard.press('Escape');
   await p.context().setOffline(true);
   await p.reload();
@@ -1316,27 +1223,30 @@ async function testAtlas(browser,url,errors,shots) {
   await p.locator('.mapFrame').scrollIntoViewIfNeeded();
   await p.screenshot({path:shots+'/atlas-map.png'});
   await p.locator('.worldPoint').first().tap();
-  await p.locator('#worldInfo .plateButton').waitFor();
+  await p.locator('#worldInfo [href^="#person/"]').first().waitFor();
   assert.equal(await p.locator('.mapFrame').getAttribute('data-scale'),'2');
   await p.goBack();
   await p.waitForFunction(() => root.dataset.route === '#tree/worlds');
   await p.locator('.worldList a').last().press('Enter');
-  await p.locator('#worldInfo [data-plate=muspelheim]').waitFor();
+  await p.locator('#worldInfo [href="#person/muspelheim"]').first().waitFor();
   await p.goBack();
   await p.waitForFunction(() => root.dataset.route === '#tree/worlds');
   assert(await p.locator('.worldList a').last().evaluate(a => document.activeElement === a));
   for (const id of await p.evaluate(() => Object.keys(worldPoints))) {
     await route('tree/worlds/' + id);
-    assert(await p.locator('#worldInfo [data-plate="' + id + '"]').count());
+    await p.locator('#worldInfo [href="#person/' + id + '"]').first().click();
+    await p.locator('.articleImage [data-plate="' + id + '"]').waitFor();
+    assert.equal(await p.locator('.articleMap[href="#tree/worlds/' + id + '"]').count(),1);
     assert(await fits());
   }
   for (const id of await p.evaluate(() => Object.keys({...peoples,...plateNotes}))) {
     await route('person/' + id);
-    assert(await p.locator('.plateDetail').count(),id);
-    assert(await p.locator('.atlasSection a[href^="#books/"]').count(),id);
+    assert(await p.locator('.articleImage .plateButton').count(),id);
+    assert(await p.locator('#articleSources a[href^="#books/"]').count(),id);
   }
   await route('person/thor');
-  await p.locator('.plateLink a[href="#person/mjolnir"]').click();
+  await p.locator('#articleThings a[href="#person/mjolnir"]').click();
+  await p.locator('#sheet .primary').click();
   await p.locator('[data-plate=mjolnir]').click();
   await p.locator('.fullPlate').evaluate(img => img.decode());
   await p.getByText('Миниатюра',{exact:true}).waitFor();
@@ -1362,10 +1272,17 @@ async function testAtlas(browser,url,errors,shots) {
   }
   await p.evaluate(() => { Object.assign(S,{scope:'g',safe:2,read:['g17']}); save(); });
   await route('gallery/events');
+  assert.deepEqual(await p.locator('.atlasGrid .scene').evaluateAll(nodes=>nodes.map(n=>n.dataset.event)),
+    ['bride','hammer-demand','bridal-veil']);
+  await p.locator('.atlasGrid [data-event=bride]').click();
+  assert(await p.locator('[data-next]').isEnabled());
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { Object.assign(S,{scope:'s',read:['s17']}); return render(); });
   assert.equal(await p.locator('.atlasGrid figure').count(),1);
   await p.locator('.atlasGrid .scene').click();
   assert(await p.locator('[data-next]').isDisabled());
   await p.keyboard.press('Escape');
+  await p.evaluate(() => { Object.assign(S,{scope:'g',read:['g17']}); save(); });
   await route('events/anvil');
   await p.reload();
   assert.equal(await p.locator('.eventDetail').count(),0);
@@ -1375,7 +1292,7 @@ async function testAtlas(browser,url,errors,shots) {
   await p.evaluate(() => { S.read = []; });
   await route('gallery/worlds');
   assert.equal(await p.locator('.atlasGrid').count(),0);
-  assert(await p.evaluate(() => S.sceneStars.includes('s34')));
+  assert(await p.evaluate(() => S.sceneStars.includes('s34') && S.sceneStars.includes(eventCatalog.at(-1).starId)));
   await p.close();
   console.log('Atlas categories, paintings, map, sources, return and offline thumbnails OK');
 }

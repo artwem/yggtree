@@ -9,10 +9,10 @@
     },
     "chapters": 61,
     "mandatoryFiles": 119,
-    "mandatoryBytes": 20346254,
-    "thumbnailsBytes": 2742316,
+    "mandatoryBytes": 20331406,
+    "thumbnailsBytes": 2727468,
     "optionalFiles": 65,
-    "optionalBytes": 10076248
+    "optionalBytes": 9809308
   },
   "chapters": [
     {
@@ -16745,13 +16745,13 @@
         "file": "assets/plate-v1-bride.webp",
         "width": 720,
         "height": 480,
-        "bytes": 124002
+        "bytes": 109154
       },
       "optional": {
         "file": "assets/original-v1-bride.webp",
         "width": 1536,
         "height": 1024,
-        "bytes": 853806
+        "bytes": 586866
       },
       "rule": "availableEvent · g17",
       "check": "Принято · полный размер и телефон"
