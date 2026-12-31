@@ -38,6 +38,7 @@ const { chromium } = require('playwright'),
     await p.goto(process.env.YGG_URL || 'http://127.0.0.1:' + server.address().port + '/yggtree/');
     await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
     await testMenuSwitch(b, p.url());
+    await testTouchMenu(b, p.url());
     await testAtlas(b, p.url(), errors, shots);
     await testEvents(b, p.url(), errors, shots);
     await testDiscovery(b, p.url(), errors, shots);
@@ -434,6 +435,36 @@ async function testMenuSwitch(browser, url) {
   await clickWithMovement(tab);
   await p.locator('#nearby').waitFor({ timeout: 2000 });
   assert(await tab.evaluate(a => a.classList.contains('active')));
+  await p.close();
+}
+
+async function testTouchMenu(browser, url) {
+  const p = await browser.newPage({ viewport: { width: 390, height: 820 }, hasTouch: true, isMobile: true });
+  const touch = await p.context().newCDPSession(p);
+  await p.goto(url + '#tree');
+  await p.evaluate(() => document.fonts.ready);
+  async function slide(selector, dx, dy) {
+    const box = await p.locator(selector).boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    for (const [type, touchPoints] of [
+      ['touchStart', [{ x, y }]],
+      ['touchMove', [{ x: x + dx, y: y + dy }]],
+      ['touchEnd', []],
+    ]) await touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+  const events = '#nav a[href="#events"]';
+  const branches = '#root > .chips a[href="#tree/branches"]';
+  await slide(events, 16, 0);
+  await p.locator(events + '[aria-current]').waitFor({ timeout: 2000 });
+  await p.locator('#nav a[href="#tree"]').tap();
+  await p.locator(branches).waitFor({ timeout: 2000 });
+  await slide(branches, 30, 0);
+  await slide(branches, 0, -50);
+  await p.waitForTimeout(150);
+  assert.equal(new URL(p.url()).hash, '#tree');
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await slide(branches, 16, 0);
+  await p.locator(branches + '.active').waitFor({ timeout: 2000 });
   await p.close();
 }
 

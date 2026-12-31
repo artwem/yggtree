@@ -230,6 +230,7 @@ function renderTree(root, mode = 'family', id) {
       )
       .join('') +
     '</div><div id="view"></div>';
+  enableTabTaps(root.querySelector('.chips'));
   let v = $('#view');
   if (mode === 'great') return greatTree(v, id);
   if (!ids.size) {

@@ -965,6 +965,32 @@ function rememberPage() {
   if (route.startsWith('#tree')) lastTree = route;
   if (!route.startsWith('#study') && !route.startsWith('#person')) visits.set(route, state);
 }
+// A short finger drift can suppress the browser's click even without scrolling.
+function enableTabTaps(bar) {
+  let link, start, top, time;
+  bar.addEventListener('touchstart', e => {
+    link = e.touches.length === 1 && e.target.closest('a');
+    start = e.touches[0];
+    top = scrollY;
+    time = e.timeStamp;
+  }, { passive: true });
+  function check(e) {
+    const point = e.changedTouches[0];
+    if (e.touches.length > 1 || point.identifier !== start.identifier || scrollY !== top ||
+        Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) > 18) link = null;
+  }
+  bar.addEventListener('touchmove', check, { passive: true });
+  bar.addEventListener('touchcancel', () => { link = null; });
+  bar.addEventListener('touchend', e => {
+    check(e);
+    if (!link || e.touches.length || e.timeStamp - time > 400 || e.defaultPrevented) return;
+    const point = e.changedTouches[0];
+    if (!link.contains(document.elementFromPoint(point.clientX, point.clientY))) return;
+    if (e.cancelable) e.preventDefault();
+    link.click();
+  });
+}
+enableTabTaps($('#nav'));
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#"]');
   if (!a || a.closest('#sheet') || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
